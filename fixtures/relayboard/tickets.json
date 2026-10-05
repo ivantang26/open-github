@@ -1,0 +1,5 @@
+[
+  { "id": "RB-101", "title": "Welcome to RelayBoard", "status": "open" },
+  { "id": "RB-102", "title": "Review labels, colors and spacing", "status": "in progress" },
+  { "id": "RB-103", "title": "Add a \"getting started\" guide", "status": "done" }
+]

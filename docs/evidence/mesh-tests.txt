@@ -1,0 +1,13 @@
+
+> changemesh@0.1.0 test
+> vitest run
+
+
+ RUN  v5.0.3 C:/Users/Ivan Tang/Desktop/open-github
+
+
+ Test Files  5 passed (5)
+      Tests  61 passed (61)
+   Start at  11:44:01
+   Duration  47.05s (tests 99%, import 1%)
+

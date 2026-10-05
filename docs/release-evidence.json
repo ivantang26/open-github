@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "gates": [
+    { "id": "local-regression", "status": "verified", "reason": "Locally recorded automated checks; not remote attestation.", "evidence": ["docs/verification.md"] },
+    { "id": "worker-typecheck-bundle", "status": "verified", "reason": "Worker-only compile; container omitted from dry-run check.", "evidence": ["docs/verification.md"] },
+    { "id": "container-build", "status": "blocked", "reason": "Docker is unavailable. Build and pin actual image digests.", "evidence": [] },
+    { "id": "remote-cloud-git-recovery", "status": "blocked", "reason": "Cloudflare account, resources, credentials, deployment and failure-injection report required.", "evidence": [] },
+    { "id": "live-three-way-concurrency", "status": "blocked", "reason": "Provider credentials and approved finite spending envelope required; scripted providers do not count.", "evidence": [] },
+    { "id": "remote-security-review", "status": "unverified", "reason": "Exercise sandbox escape/egress attempts, token revocation, replay, Access/D1 role separation and malicious evidence on deployed resources.", "evidence": [] },
+    { "id": "live-benchmark-five-paired-runs", "status": "unverified", "reason": "Record real sequential/parallel trials including retries, costs, review and uncertainty.", "evidence": [] },
+    { "id": "independent-installation", "status": "unverified", "reason": "An independent person must follow the README from a clean machine.", "evidence": [] },
+    { "id": "eligibility-rights-license", "status": "unverified", "reason": "Owner must confirm competition eligibility, publication rights and proposed Apache-2.0 licensing.", "evidence": [] },
+    { "id": "tagged-demo-publication-submission", "status": "unverified", "reason": "Tag source, record and sanitize the demo, publish only with approval, and perform human submission.", "evidence": [] }
+  ]
+}

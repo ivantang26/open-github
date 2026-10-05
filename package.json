@@ -1,0 +1,53 @@
+{
+  "name": "changemesh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Intent-native collaboration for concurrent coding agents",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,green \"tsx watch apps/api/server.ts\" \"vite --host 127.0.0.1\"",
+    "demo:local": "npm run dev",
+    "build": "npm run typecheck && vite build",
+    "start": "tsx apps/api/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "doctor": "tsx scripts/doctor.ts",
+    "export": "tsx scripts/export.ts",
+    "teardown": "tsx scripts/teardown.ts",
+    "cloud:types": "tsx scripts/generate-fixture.ts && wrangler types --config apps/cloud/wrangler.jsonc",
+    "cloud:typecheck": "npm run cloud:types && tsc -p apps/cloud/tsconfig.json",
+    "cloud:bundle": "npm run cloud:typecheck && tsx scripts/cloud-bundle.ts",
+    "benchmark": "tsx scripts/benchmark.ts",
+    "release:check": "tsx scripts/release-check.ts",
+    "cloud:check": "npm run cloud:types && tsc -p apps/cloud/tsconfig.json && wrangler deploy --dry-run --config apps/cloud/wrangler.jsonc",
+    "cloud:deploy": "npm run build && wrangler deploy --config apps/cloud/wrangler.jsonc",
+    "cloud:smoke": "tsx scripts/cloud-smoke.ts",
+    "cloud:publish-demo": "tsx scripts/publish-demo.ts"
+  },
+  "dependencies": {
+    "@cloudflare/sandbox": "1.0.0",
+    "express": "5.1.0",
+    "jose": "6.1.3",
+    "lucide-react": "0.468.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.58.2",
+    "@types/express": "5.0.0",
+    "@types/node": "22.15.30",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "concurrently": "9.1.2",
+    "tsx": "4.19.4",
+    "typescript": "5.8.3",
+    "vite": "8.3.2",
+    "vitest": "5.0.3",
+    "wrangler": "4.147.0"
+  }
+}

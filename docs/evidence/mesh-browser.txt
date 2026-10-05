@@ -1,0 +1,11 @@
+
+> changemesh@0.1.0 test:e2e
+> playwright test
+
+
+Running 2 tests using 1 worker
+
+  ok 1 tests\e2e\workflow.spec.ts:4:1 › complete human-reviewed fixture workflow, receipt, and read-only/mobile views (13.1s)
+  ok 2 tests\e2e\workflow.spec.ts:84:1 › core views have no axe accessibility violations in the completed fixture (3.5s)
+
+  2 passed (19.9s)

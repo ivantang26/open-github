@@ -1,0 +1,13 @@
+ChangeMesh
+Copyright 2026 ChangeMesh contributors.
+
+The application implementation is provided under the proposed Apache License 2.0.
+Owner approval and publication-rights review remain required before publication.
+
+ChangeMesh_PRD.md and ChangeMesh_Competition_PRD.docx were supplied as input
+specifications and are preserved unchanged. No assertion is made here about their
+publication rights or license. They are not automatically relicensed by the
+application's LICENSE file.
+
+Third-party dependencies retain their respective licenses. See
+THIRD_PARTY_NOTICES.md and the pinned package-lock.json.

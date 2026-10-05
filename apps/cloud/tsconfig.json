@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["ES2022", "DOM", "ESNext.Disposable"], "module": "ESNext",
+    "moduleResolution": "Bundler", "strict": true, "skipLibCheck": true,
+    "noEmit": true, "types": ["node"]
+  },
+  "include": ["worker.ts", "../../packages/repositories/artifacts.ts", "../../worker-configuration.d.ts"]
+}

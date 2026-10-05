@@ -1,0 +1,8 @@
+FROM node:24.21.0-trixie-slim
+COPY --from=docker.io/cloudflare/sandbox:1.0.0 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates git coreutils \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /workspace /opt/changemesh
+COPY packages/validation/harness.mjs /opt/changemesh/harness.mjs
+RUN chmod 0555 /opt/changemesh && chmod 0444 /opt/changemesh/harness.mjs
+CMD ["sleep", "infinity"]

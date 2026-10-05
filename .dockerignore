@@ -1,0 +1,5 @@
+**
+!Dockerfile.p0
+!packages/
+!packages/validation/
+!packages/validation/harness.mjs

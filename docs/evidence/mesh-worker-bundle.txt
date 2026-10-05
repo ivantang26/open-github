@@ -1,0 +1,81 @@
+
+> changemesh@0.1.0 cloud:bundle
+> npm run cloud:typecheck && tsx scripts/cloud-bundle.ts
+
+
+> changemesh@0.1.0 cloud:typecheck
+> npm run cloud:types && tsc -p apps/cloud/tsconfig.json
+
+
+> changemesh@0.1.0 cloud:types
+> tsx scripts/generate-fixture.ts && wrangler types --config apps/cloud/wrangler.jsonc
+
+
+ ⛅️ wrangler 4.147.0
+────────────────────
+Generating project types...
+
+interface __BaseEnv_Env {
+	EVIDENCE: R2Bucket;
+	MEMBERS: D1Database;
+	ARTIFACTS: Artifacts;
+	PUBLIC_DEMO: RateLimit;
+	ASSETS: Fetcher;
+	WORKSPACE_ID: "workspace_p0";
+	EXECUTION_MODE: "deterministic";
+	EXECUTION_ENABLED: "false";
+	ACCESS_ISSUER: "https://replace-with-team.cloudflareaccess.com";
+	ACCESS_AUDIENCE: "configure-access-audience";
+	DEMO_STORE: DurableObjectNamespace<import("./apps/cloud/worker").DemoStore>;
+	PROJECTS: DurableObjectNamespace<import("./apps/cloud/worker").ProjectCoordinator>;
+	EXECUTION: DurableObjectNamespace<import("./apps/cloud/worker").ExecutionSandbox>;
+}
+declare namespace Cloudflare {
+	interface GlobalProps {
+		mainModule: typeof import("./apps/cloud/worker");
+		durableNamespaces: "DemoStore" | "ProjectCoordinator" | "ExecutionSandbox";
+	}
+	interface Env extends __BaseEnv_Env {}
+}
+interface Env extends __BaseEnv_Env {}
+type StringifyValues<EnvType extends Record<string, unknown>> = {
+	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
+};
+declare namespace NodeJS {
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "WORKSPACE_ID" | "EXECUTION_MODE" | "EXECUTION_ENABLED" | "ACCESS_ISSUER" | "ACCESS_AUDIENCE">> {}
+}
+
+Generating runtime types...
+
+Runtime types generated.
+
+
+✨ Types written to worker-configuration.d.ts
+
+📖 Read about runtime types
+https://developers.cloudflare.com/workers/languages/typescript/#generate-types
+📣 Remember to rerun 'wrangler types' after you change your wrangler.jsonc file.
+
+
+ ⛅️ wrangler 4.147.0
+────────────────────
+✨ Read 5 files from the assets directory C:\Users\Ivan Tang\Desktop\open-github\dist\web
+Total Upload: 441.95 KiB / gzip: 91.40 KiB
+Your Worker has access to the following bindings:
+Binding                                                                 Resource                  
+env.DEMO_STORE (DemoStore)                                              Durable Object            
+env.PROJECTS (ProjectCoordinator)                                       Durable Object            
+env.EXECUTION (ExecutionSandbox)                                        Durable Object            
+env.MEMBERS (changemesh-members)                                        D1 Database               
+env.EVIDENCE (changemesh-evidence)                                      R2 Bucket                 
+env.ARTIFACTS (changemesh-prototype-smoke)                              Artifacts                 
+env.PUBLIC_DEMO (90 requests/60s)                                       Rate Limit                
+env.ASSETS                                                              Assets                    
+env.WORKSPACE_ID ("workspace_p0")                                       Environment Variable      
+env.EXECUTION_MODE ("deterministic")                                    Environment Variable      
+env.EXECUTION_ENABLED ("false")                                         Environment Variable      
+env.ACCESS_ISSUER ("https://replace-with-team.cloudflarea...")          Environment Variable      
+env.ACCESS_AUDIENCE ("configure-access-audience")                       Environment Variable      
+
+--dry-run: exiting now.
+Worker-only bundle check. Containers omitted only from this temporary dry-run config; no deployment or sandbox verification occurred.
