@@ -1,111 +1,152 @@
-# Cloud execution setup — gated and unverified remotely
+# Cloud execution: configure, measure, then claim
 
-The source now includes an authoritative cloud execution path and a separate public replay. **No deployment, container build or live inference has been verified in this environment.** Docker and account/provider credentials are absent. Nothing in this guide authorizes spending or publication.
+**The deployed path remains unverified.** Worker compilation, a local video and scripted-provider tests are not real Cloudflare execution or inference evidence. No command in this document grants permission to spend, publish source or submit an entry.
 
-## 1. Prerequisites and budget
+## Prerequisites and owner approval
 
-Confirm account entitlements for Workers, Durable Objects, Containers/Sandbox, Artifacts, D1 and R2. Review their current prices. Install Node 24+, Git and a running Docker engine. Authenticate Wrangler with a narrowly scoped account credential; never put account credentials in a browser or a container.
+- Node 24+, Git and a **running Docker engine** on PATH.
+- A Cloudflare account with Workers, Durable Objects, Containers/Sandbox, Artifacts, D1 and R2 access. Use dedicated non-production resources.
+- A narrowly scoped Wrangler identity, actual resource IDs, an Access application and exact project memberships.
+- An owner-reviewed **finite cloud and model spending envelope**. Live mode needs a chosen, available model and explicit token limits.
+- Synthetic reviewed profiles only. Arbitrary/private source is not supported.
 
-Approve a finite envelope before enabling execution: model identifier, token ceiling, maximum attempts/trials, and a separate cloud-resource spending limit. The implementation caps each attempt at 64,000 tokens by default and requires an explicit project `LIVE_TOKEN_LIMIT` of 64,000–1,000,000 in live mode. **These bounds are not a dollar quote or permission to spend.** Failed/unknown responses retain conservative usage charges.
+Run `npm run cloud:preflight`. It checks local readiness, configured identifiers, approval and Wrangler identity without creating resources or running models. A passing preflight still does not prove deployment safety. The current environment lacks Docker, authenticated Wrangler, actual bindings and approval.
 
-Keep the sample repository synthetic. Arbitrary/private imports are not supported.
-
-## 2. Local verification
+## Build evidence before deployment
 
 ```sh
 npm ci
 npm run build
-npm run cloud:bundle   # Worker-only check; no image build or deployment
-npm run cloud:check    # actual config: Docker required even for dry-run
+npm run cloud:bundle
+npm run cloud:container-check
 ```
 
-`cloud:types` regenerates the controlled fixture/harness module and SDK types. Do not edit generated fixture source. `cloud:bundle` removes container configuration only in a temporary file that is always used with `--dry-run`. It cannot attest to image startup, isolation, remote bindings or credentials.
+`cloud:bundle` generates fixture/SDK types, checks cloud TypeScript and performs a Worker-only dry-run with containers removed **only from a temporary check config**. Never use that as a deployment fallback.
 
-`Dockerfile.p0` uses the Sandbox 1.0 shim and Node 24.21.0. Review/build/scan the image, pin its actual registry digest, and retain that identity. Validation refuses an image whose runtime-reported identity is not digest-pinned or whose protected harness differs. `.dockerignore` excludes all files except the Dockerfile and protected harness from the build context.
+`cloud:container-check` builds `Dockerfile.p0` for Linux/amd64, then executes the RouteKit observation harness as UID 1000 with a read-only root/source mount, no network and bounded resources. It writes `release/container-check.json`. It is local Docker evidence, not a deployed security audit. The built image is retained locally under the reported tag.
 
-## 3. Configure account resources
+The Node base and Sandbox shim are pinned to public registry digests. Those digests were resolved from Docker Hub metadata, not from a successful local build. Debian packages are installed during image construction; no claim of byte-identical image rebuilds is made. Validation additionally checks the actual runtime image digest and protected harness digest, and rejects mismatches.
 
-Review `apps/cloud/wrangler.jsonc`. Its defaults intentionally use `EXECUTION_ENABLED=false`, placeholder Access settings, and an all-zero D1 ID. **Replace the placeholders; do not deploy unchanged.** Use dedicated resources rather than an existing production namespace.
+## Create dedicated account resources
 
-Example operator commands (creating resources can incur charges):
+Authenticate using `npx wrangler login` or a scoped account token. Select the intended account; do not let an unattended script choose a production account. Review prices before resource commands:
 
 ```sh
 npx wrangler d1 create changemesh-members --config apps/cloud/wrangler.jsonc
-# Copy the returned database ID into the reviewed D1 binding.
-npx wrangler d1 migrations apply changemesh-members --remote --config apps/cloud/wrangler.jsonc
 npx wrangler r2 bucket create changemesh-evidence --config apps/cloud/wrangler.jsonc
 ```
 
-Confirm the configured Artifacts namespace is available to your account. `changemesh-prototype-smoke` is the supplied example; use a dedicated name appropriate to the deployment. Provisioning uses generated repository names and never imports arbitrary URLs.
+Retain the actual D1 ID. Confirm the intended Artifacts namespace/entitlement. The checked-in config intentionally contains placeholders and disables execution; do not deploy it as a completed entry.
 
-Configure `WORKSPACE_ID`, `ACCESS_ISSUER` (`https://YOUR-TEAM.cloudflareaccess.com`) and the exact Access application audience. Configure Access for the operator application/API; if using the public replay, give only `/demo` and its replay API an appropriate public policy. Never create an Access bypass for operator or internal routes.
+Copy `docs/deployment.example.json` to ignored `.operator/deployment.json`, replace every placeholder, and select a **distinct** workspace/Artifacts namespace for this experiment. Then:
 
-Apply the D1 migration, then explicitly seed membership. Example SQL, with a real authorized email substituted by the owner:
+```sh
+npm run cloud:configure -- --input .operator/deployment.json
+```
+
+This creates ignored `apps/cloud/wrangler.operator.jsonc`. It does not create resources or install secrets. All paths are relative to the existing Worker directory. Review the result. `enabled` defaults to false; `verificationEnabled` defaults to false.
+
+```sh
+npx wrangler d1 migrations apply changemesh-members --remote --config apps/cloud/wrangler.operator.jsonc
+npx wrangler secret put CAPABILITY_SECRET --config apps/cloud/wrangler.operator.jsonc
+npx wrangler secret put DEMO_UPLOAD_TOKEN --config apps/cloud/wrangler.operator.jsonc
+# Only for an explicitly approved live deployment:
+npx wrangler secret put OPENAI_API_KEY --config apps/cloud/wrangler.operator.jsonc
+```
+
+Use distinct random secrets of at least 32 characters for capabilities and smoke/replay uploads. Set them interactively or through your secret manager, never source files, screenshots or `VITE_*` variables.
+
+## Access and exact membership
+
+Configure the exact HTTPS Access team issuer and application audience. Protect operator and internal routes. A deliberately public replay may have its own narrow policy; never bypass Access for project APIs or internal routes.
+
+Project operations require a signed Access JWT with email and an enabled D1 membership. An Access service token **alone** does not satisfy the required human-email claim. Use a current human Access session for the exercise CLI, configured locally as `CF_ACCESS_JWT`; it is sent as `CF_Authorization`, not confused with the separate internal bearer secret. Optional `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are forwarded together where an Access policy needs them.
+
+Pre-seed the owner for every exact project ID being exercised:
 
 ```sql
 INSERT INTO memberships (workspace_id, project_id, email, role, enabled)
-VALUES ('workspace_p0', 'relayboard', 'owner@example.com', 'owner', 1);
+VALUES ('REVIEWED_WORKSPACE', 'relayboard-cloud-test', 'ACTUAL_OWNER_EMAIL', 'owner', 1);
 ```
 
-Supported roles are owner, builder, reviewer and viewer. There is no automatic first-user owner. Protect D1 write access independently from the application.
+Use your actual reviewed values, not these placeholders. The supported roles are owner, builder, reviewer and viewer. There is no wildcard, automatic first owner or API-based membership grant. Keep D1 write authority separate from application access.
 
-Set secrets with Wrangler's interactive secret command, not source files or `VITE_*` variables:
+## Configure finite spending
 
-```sh
-npx wrangler secret put CAPABILITY_SECRET --config apps/cloud/wrangler.jsonc
-# Use a distinct random secret of at least 32 characters.
-npx wrangler secret put OPENAI_API_KEY --config apps/cloud/wrangler.jsonc
-# Optional, separate operator-only smoke/replay upload secret:
-npx wrangler secret put DEMO_UPLOAD_TOKEN --config apps/cloud/wrangler.jsonc
+Copy `docs/spending-approval.example.json` to `.operator/spending-approval.json`. The owner must supply their name, an expiry, exact application origin/account, cloud/model dollar ceilings, maximum trials/attempts and token limits. Set these names in your private shell or `.env`:
+
+```text
+CHANGEMESH_CLOUD_URL=https://YOUR-ACTUAL-WORKER.workers.dev
+CHANGEMESH_SPENDING_APPROVAL=.operator/spending-approval.json
+CF_ACCESS_JWT=<current authorized human Access session>
+DEMO_UPLOAD_TOKEN=<separate internal smoke/replay secret>
 ```
 
-## 4. Deploy and validate deterministic cloud execution first
+Live approvals additionally require a model, `totalTokenLimit` and an operator-reviewed worst-case `maxUsdPerMillionTokens`. The latter is a conservative planning rate, **not an automatically verified price or invoice**. The local ledger reserves a whole trial's token ceiling and refuses repeated projects or exhausted trial/token/currency reservations. Crashes and uncertain trials are not silently refunded. Inspect `.operator/spending-*.json` and provider billing; never reset a ledger to hide uncertainty.
 
-After explicit approval of costs and configuration, set `EXECUTION_MODE=deterministic` and `EXECUTION_ENABLED=true`. Build and deploy with `npm run cloud:deploy`. No model key is needed for deterministic mode, but containers, repository operations and storage can cost money.
+Cloud-resource dollar limits require operator billing monitoring and prompt shutdown/deletion of dedicated resources. Neither a local ledger nor model token counts impose a hard Cloudflare invoice cap. A three-attempt run normally reserves 3 × 64,000 tokens; configure at least 192,000 per project, and more if intentionally funding replacements.
 
-Sign in through Access. The application offers **Create RelayBoard template** only after membership is verified. Provisioning currently waits for repository readiness and template seeding. Failed provisioning does not return a ready snapshot; retries use the same generated logical project.
+## Deploy the complete deterministic workflow first
 
-Run the fixed three-task workflow. Verify separate Artifacts forks and container identities, exact evidence/image/profile identities, role separation, interrupt/replacement, cleanup, and durable receipts. Follow the remote security and failure cases in [security.md](security.md). Store sanitized reports in `docs/evidence/`; do not mark a gate complete based on successful deployment alone.
-
-## 5. Required Artifacts expected-head smoke
-
-The existing disposable smoke route is separate from live project authority. Configure `CHANGEMESH_CLOUD_URL` and the operator-only `DEMO_UPLOAD_TOKEN` in the local shell or `.env`, then explicitly authorize:
+Set `mode: "deterministic"`, `enabled: true`, and, only for the recovery test, `verificationEnabled: true` in the reviewed deployment input. Regenerate its config. Then:
 
 ```sh
+npm run cloud:deploy -- --confirm-spend
+npm run cloud:preflight
 npm run cloud:smoke -- --confirm-spend
+npm run cloud:exercise -- --project relayboard-cloud-test --mode deterministic --inject-lost-response --confirm-spend
 ```
 
-It creates a disposable repository/fork, seeds Git, checks pinned reads, performs an explicit expected-value push, rejects a stale expected value, reconciles the remote head and attempts cleanup. Record the actual report. A successful binding compile is not this test.
+The deploy wrapper requires Docker and approval, builds/checks the application, stamps a normalized implementation digest and retains a deployment report. It does not use the Worker-only config. `cloud:smoke` validates the **configured namespace**, creates disposable repositories, tests pinned fork reads, stale expected-head refusal and two competing publishers, then attempts cleanup. Its session ID fences cleanup to the correct disposable resources.
 
-If cleanup fails, the replay Durable Object retains generated smoke names. Use its authenticated cleanup operation or inspect only those disposable resources. Do not repeatedly create resources to conceal a leaked operation.
+The exercise verifies the deployed implementation digest, creates the pre-authorized fresh project, checks anonymous denial, runs actual cloud attempts, requires observed image/R2 evidence and waits for review. **By default you approve and publish in the browser.** `--approve-test-publication` explicitly opts into automated test approval, which is labeled and never counted as measured human review.
 
-## 6. Enable a real model only after the safety gates
+`--inject-lost-response` arms an owner-only hook, gated by the deployment setting. After a real successful Git push, the runtime deliberately withholds its response. The coordinator must reconcile the actual head and retain exactly one receipt. This is a **controlled post-push response-loss test**, not proof of process death, an independent cold-start recovery test, or a general chaos/security audit.
 
-Select a model actually available to your account with the required JSON response behavior. Configure `OPENAI_MODEL`, `EXECUTION_MODE=live` and the approved `LIVE_TOKEN_LIMIT`; then redeploy. The adapter uses only `https://api.openai.com/v1/chat/completions`. No arbitrary provider proxy is accepted.
+Reports are written under `release/`, including command/deployment identities, request intervals, evidence/receipt references and limitations. Review failures rather than changing expected results. A timed-out exercise attempts to pause/cancel observed active work; if that fails, use the operator emergency stop and inspect actual resources. Referenced provenance is retained and can continue to incur storage charges.
 
-Start a fresh controlled workspace/project for independent trials. Do not reapply an already integrated fixture and call it a fresh benchmark. Verify three overlapping real provider attempts, retained checkpoints, measured usage and exact combined validation. A scripted test provider does not qualify. Record five sequential/parallel trial pairs with model/configuration, failures/retries, costs, time to first candidate, review time, total receipt time and uncertainty. No such live trial has been performed yet.
+## Real agents and collaboration evidence
 
-## 7. Public replay and cleanup
-
-A replay is not an execution endpoint. Complete and inspect a local fixture, then use:
+After deployed security/role/egress checks pass, configure the approved `model`, `mode: "live"` and `tokenLimit`; install the provider secret and redeploy. The adapter only calls `https://api.openai.com/v1/chat/completions`. It does not use arbitrary provider proxies or Azure credentials implicitly.
 
 ```sh
-npm run cloud:publish-demo -- --confirm-public
+npm run cloud:exercise -- --project live-par-1 --mode live --concurrency 3 --trial 1 --confirm-spend
 ```
 
-The script uploads a deliberately public snapshot and four source files only after checking a common canonical OID. Manually inspect every field; this is not universal secret detection. Cloud `/api/v1/demo` and `/api/v1/demo/files` are rate-limited and read-only. They remain separate from the authenticated project API.
+Use a fresh exact D1 membership/project ID. The exercise requires real successful OpenAI calls for all candidates and at least three overlapping successful request intervals for a parallel run. Pending/failed calls do not count. HTTP request overlap is not provider-internal GPU telemetry.
 
-Owner **Clean idle resources** stops known idle execution and removes unreferenced forks. Referenced candidates/checkpoints/integrations and canonical history are retained; cleanup is not full teardown. Inspect platform resources after timeouts or partial failures. `EXECUTION_ENABLED=false` stops new work and revokes attempt grant renewal; preserve pending publication operations for reconciliation.
+A live conflict **does not automatically trigger a fixture repair**. Resolve explicitly in the UI. Only `--allow-fixture-resolution` authorizes the known fixture repair; its adapter/provenance is recorded, and it cannot be described as autonomous conflict resolution.
 
-Deleting the Worker does not imply that every repository, R2 object, D1 database or stored container resource was deleted. Review each platform's retention/deletion semantics and explicitly delete only the intended dedicated resources. Local `npm run teardown -- --confirm-local` never deletes cloud resources.
+Inspect the exported attempts, candidates and signals. Capture a concrete example of an agent reading a coordination note, replying about an interface decision and changing code consistently with that decision. Merely retrieving a signal does not prove agreement or improved outcomes. Separately exercise cancellation after a persisted checkpoint and an explicitly funded replacement. Record actual results; no such remote run is certified here.
 
-## References used
+For the internal five-pair benchmark, prepare ten fresh exact project memberships (`live-seq-1`/`live-par-1` through 5), alternate run order, keep code/model/profile constant, and record every failure/retry. Use concurrency 1 and 3 respectively. Collect the ten report paths in a JSON array and run:
+
+```sh
+npm run benchmark:live-report -- --manifest .operator/live-report-paths.json
+```
+
+The analyzer makes no model calls. It rejects simulated/local/reused/incomparable reports. Its small-sample timing summary is descriptive, not a population speedup claim. Human review and invoice values remain null unless independently measured; publish failures and billing information separately. These benchmark targets come from the PRD, not additional explicit organizer requirements.
+
+## Public replay and cleanup
+
+Only after rights and sanitization review:
+
+```sh
+npm run cloud:publish-demo -- --project relayboard --confirm-public
+```
+
+This uploads the current completed local snapshot and the profile's whole pinned file set, checking a common canonical OID and refusing configured secrets. It forwards Access credentials separately from the internal upload bearer token. Public replay is rate-limited, read-only, project-specific and **never starts execution**. Manual content/privacy review is still required.
+
+Owner **Clean idle resources** stops idle execution and removes unreferenced forks, not retained provenance. Setting `enabled: false` and redeploying stops new work and grant renewal; preserve pending publication records for reconciliation. Cleanup is not full teardown. Inspect Artifacts, R2, D1 and container resources after failures. Deleting a Worker does not imply those resources disappeared. Delete only the intended dedicated resources after exporting evidence and reviewing retention consequences.
+
+## References
 
 - https://developers.cloudflare.com/sandbox/get-started/
-- https://developers.cloudflare.com/sandbox/network/
+- https://developers.cloudflare.com/sandbox/sdk/migrate/
 - https://developers.cloudflare.com/sandbox/reference/files/
+- https://developers.cloudflare.com/containers/api/durable-object-container/
 - https://developers.cloudflare.com/artifacts/api/workers-binding/
 - https://developers.cloudflare.com/artifacts/guides/authentication/
 - https://developers.cloudflare.com/artifacts/api/git-protocol/
 
-SDK baseline: Sandbox 1.0.0, Wrangler 4.147.0. Account availability and runtime behavior still need the actual deployment tests above.
+SDK baseline: Sandbox 1.0.0 and Wrangler 4.148.0. Account availability, networking, billing and runtime behavior must be verified on the actual deployment.

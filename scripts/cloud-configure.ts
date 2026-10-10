@@ -1,0 +1,10 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { configureDeployment } from './lib/deployment';
+const index = process.argv.indexOf('--input');
+if (index < 0 || !process.argv[index + 1]) throw new Error('Usage: npm run cloud:configure -- --input .operator/deployment.json');
+const input = JSON.parse(await readFile(process.argv[index + 1], 'utf8'));
+const base = JSON.parse(await readFile('apps/cloud/wrangler.jsonc', 'utf8'));
+const configured = configureDeployment(base, input);
+await writeFile('apps/cloud/wrangler.operator.jsonc', JSON.stringify(configured, null, 2) + '\n');
+console.log('Wrote ignored apps/cloud/wrangler.operator.jsonc. No account resource, secret, deployment or model call was created.');
+console.log('Review the bindings, install secrets interactively with this config, then run cloud:preflight.');

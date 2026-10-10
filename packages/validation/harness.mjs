@@ -9,7 +9,7 @@ const root = process.argv[2], inputs = JSON.parse(process.argv[3]);
 const modules = new Map(), results = [];
 for (const input of inputs) {
   try {
-    if (!['export', 'empty-state'].includes(input.module) || !['exportTickets', 'emptyState'].includes(input.method)) throw new Error('Invalid observation request.');
+    if (typeof input.module !== 'string' || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(input.module) || typeof input.method !== 'string' || !/^[a-zA-Z_$][\w$]*$/.test(input.method) || !Array.isArray(input.args)) throw new Error('Invalid observation request.');
     let context = modules.get(input.module);
     if (!context) {
       context = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
@@ -22,9 +22,10 @@ for (const input of inputs) {
     }
     // Only primitive strings cross into the candidate realm; never inject host objects or callbacks.
     Object.defineProperty(context, '__meshInput', { value: JSON.stringify(input.args), configurable: true });
-    const value = vm.runInContext(`__meshExports.${input.method}(...JSON.parse(__meshInput))`, context, { timeout: 1000 });
-    if (typeof value !== 'string' || value.length > 50000) throw new Error('Expected a bounded string result.');
-    results.push({ value });
+    // Serialize INSIDE the realm. Getters, proxies and toJSON never run in the host realm.
+    const serialized = vm.runInContext(`JSON.stringify(__meshExports[${JSON.stringify(input.method)}](...JSON.parse(__meshInput)))`, context, { timeout: 1000 });
+    if (typeof serialized !== 'string' || serialized.length > 50000) throw new Error('Expected a bounded JSON result.');
+    results.push({ value: JSON.parse(serialized) });
   } catch { results.push({ error: 'Candidate module failed its bounded observation.' }); }
 }
 process.stdout.write(JSON.stringify(results));

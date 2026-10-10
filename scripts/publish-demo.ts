@@ -1,17 +1,24 @@
-export {};
-try { process.loadEnvFile?.('.env'); } catch { /* Optional */ }
-const remote = process.env.CHANGEMESH_CLOUD_URL, secret = process.env.DEMO_UPLOAD_TOKEN;
-if (!remote || new URL(remote).protocol !== 'https:' || !secret) throw new Error('Set CHANGEMESH_CLOUD_URL (HTTPS) and DEMO_UPLOAD_TOKEN.');
-if (!process.argv.includes('--confirm-public')) throw new Error('This deliberately makes your fixture snapshot and four source files public. Review it first, then add --confirm-public.');
-const local = `http://127.0.0.1:${process.env.PORT || 4310}/api/v1/projects/relayboard`;
+import { CloudClient } from './lib/cloud-client';
+import { projectIdSchema } from '../packages/projects/profile';
+import type { Snapshot } from '../packages/domain/types';
+try { process.loadEnvFile?.('.env'); } catch { /* Optional. */ }
+if (!process.argv.includes('--confirm-public')) throw new Error('Review publication rights and the complete snapshot/profile file set first. --confirm-public deliberately exposes those records.');
+const index = process.argv.indexOf('--project'), projectId = projectIdSchema.parse(index < 0 ? 'relayboard' : process.argv[index + 1]);
+const port = Number(process.env.PORT || 4310); if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid loopback port.');
+const local = `http://127.0.0.1:${port}/api/v1/projects/${projectId}`;
 const headers = process.env.CHANGEMESH_OPERATOR_TOKEN ? { Authorization: `Bearer ${process.env.CHANGEMESH_OPERATOR_TOKEN}` } : undefined;
-async function get(url: string) { const r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error('Local snapshot read failed.'); return r.json(); }
-const snapshot = await get(local);
-const files = Object.fromEntries(await Promise.all(['src/export.ts', 'src/empty-state.ts', 'README.md', 'tickets.json'].map(async name => {
-  const file = await get(`${local}/files?path=${encodeURIComponent(name)}`);
-  if (file.oid !== snapshot.project.canonicalHead) throw new Error('Canonical head changed during export. Retry against a stable snapshot.');
+async function get<T>(url: string): Promise<T> { const r = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(10000) }); if (!r.ok) throw new Error(`Local snapshot read failed (${r.status}).`); return r.json() as Promise<T>; }
+const snapshot = await get<Snapshot>(local);
+if (!snapshot.project.profile || !snapshot.receipts.length) throw new Error('Publish a complete reviewed profile workflow locally before exporting a demo.');
+const files = Object.fromEntries(await Promise.all(snapshot.project.profile.files.map(async name => {
+  const file = await get<{ oid: string; content: string }>(`${local}/files?path=${encodeURIComponent(name)}&oid=${snapshot.project.canonicalHead}`);
+  if (file.oid !== snapshot.project.canonicalHead) throw new Error('Canonical head changed during export. Retry a stable snapshot.');
   return [name, file.content];
 })));
-const response = await fetch(new URL('/api/internal/publish-demo', remote), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ snapshot, files }), redirect: 'error', signal: AbortSignal.timeout(30000) });
-if (!response.ok) throw new Error(`Public demo upload failed (${response.status}).`);
-console.log('Public read-only snapshot uploaded. This is replay data, not cloud or live-model execution.');
+const serialized = JSON.stringify({ snapshot, files });
+const secrets = ['OPENAI_API_KEY', 'CLOUDFLARE_API_TOKEN', 'DEMO_UPLOAD_TOKEN', 'CF_ACCESS_JWT', 'CF_ACCESS_CLIENT_SECRET', 'CHANGEMESH_OPERATOR_TOKEN'].map(k => process.env[k]).filter((v): v is string => !!v && v.length >= 8);
+if (secrets.some(secret => serialized.includes(secret))) throw new Error('Export contains a configured secret. Refusing publication; no credential is logged.');
+const client = new CloudClient(process.env.CHANGEMESH_CLOUD_URL || '');
+await client.request('/api/internal/publish-demo', { method: 'POST', internal: true, body: JSON.parse(serialized) });
+console.log(`Read-only replay uploaded: ${client.origin}/demo?project=${projectId}`);
+console.log('Replay is never cloud/live execution evidence. No model, repository or container was started.');

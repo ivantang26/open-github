@@ -16,3 +16,6 @@ test-results/
 .*-output.json
 changemesh-run.json
 worker-configuration.d.ts
+release/
+.operator/
+apps/cloud/wrangler.operator.jsonc

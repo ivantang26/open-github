@@ -9,7 +9,7 @@ export class LocalRuntime extends GitStore implements RepositoryRuntime {
   isolated = false;
   git = git;
   async read(folder: string, file: string) { assertPath(file); return readFile(path.join(folder, file), 'utf8'); }
-  profileDigest = profileDigest;
+  profileDigest = () => profileDigest(this.profile);
   validate(folder: string, oid: string, kinds: TaskKind[]) { return validate(this, folder, oid, kinds); }
   async release(_id: string) { /* Local synthetic workspaces remain inspectable until teardown. */ }
 }

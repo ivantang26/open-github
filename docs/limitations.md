@@ -1,37 +1,40 @@
-# Current limitations and open P0 gates
+# Boundaries and remaining release gates
 
-The local implementation and cloud execution code are substantially built. **Competition P0 is not certified complete.** Read [verification](verification.md) for measured results and [release gates](release-gates.md) for what remains.
+The local deterministic workflow is implemented and regression-tested. **Competition readiness is not certified.** See [verification](verification.md) for measured evidence and [release gates](release-gates.md) for outstanding obligations.
 
-## Implemented and exercised locally
+## What local evidence establishes
 
-- Real Git contract → attempts → conflict → resolved integration → protected evidence → exact approval → publication → receipt.
-- Mesh room with scoped advisory rendezvous threads and pinned alternative weave recipes. Rehearsal uses real Git and retains each outcome; the graph does not claim to eliminate conflicts.
-- Immutable contexts, retained checkpoints, interruption/replacement, explicit supersession, dependency editing/cycle rejection, confirmed-queue draining and bounded concurrency.
-- Whole-attempt tree-delta integration, deterministic resolution records, stale/evidence guards and forward-only reviewed reverts of the current receipt.
-- Access/capability/role/egress policy unit tests, scripted-provider orchestration, conservative token accounting, controlled validation-tampering probes and browser regression tests.
+- Real Git intent → independent attempts → immutable candidates → conflict/resolution → protected observations → exact approval → guarded publication → receipt.
+- Scoped advisory threads, pinned alternative weaves, retained failed trials, checkpoints, interruption/replacement, dependencies, supersession and current-receipt reverts.
+- Independent named project histories, RelayBoard and RouteKit profiles, explicit conflict editing, and an eight-task custom profile with numeric/nested-JSON observations.
+- Browser flows, tested responsive widths, keyboard focus, axe scans and self-hosted assets.
+- A reproducible captioned local recording and standalone read-only replay tooling, draft source packaging and same-machine clean-extraction verification.
+- Unit tests of authorization, callback capabilities, egress policy, provider transport, token accounting and chunked persistence. Those test doubles do **not** establish deployed security or real inference.
 
-A scripted provider is a **test double**, not evidence of real model intelligence or inference concurrency. Local clones and VM instrumentation are **not an OS sandbox**.
+## What remains unverified externally
 
-## Implemented cloud path — unverified remotely
+The authoritative cloud coordinator, Artifacts forks, Containers, scoped egress, OpenAI adapter, Access/D1 membership and R2 evidence exist in source. **No successful Docker image build, deployed execution, remote Git recovery trial, real model call, deployed adversarial test, independent-person installation or submission is certified here.** A successful Worker-only bundle cannot substitute for any of them.
 
-Authoritative Durable Object coordinator, Artifacts-backed forks, container execution, scoped egress mediation, OpenAI JSON adapter, external callbacks, Access + D1 membership, R2 evidence, separate publisher, alarms and cleanup. Worker types/bundling can be checked without an account. Container build requires Docker; actual execution requires account entitlements, configured bindings, credentials and approved spending.
+Docker, actual Cloudflare bindings/authentication and an approved spending envelope are missing. An unrelated configured credential is not authorization to call a provider. Eligibility, ownership and proposed Apache-2.0 licensing remain owner decisions.
 
-No Docker build, cloud deployment, remote Git CAS/recovery run, live model call, remote role/egress/security test, or independent audit has occurred. Do not use private source before those gates pass.
+## Deliberate prototype bounds
 
-## Deliberate and remaining boundaries
+1. Reviewed dependency-free pure-TypeScript profiles, not arbitrary/private repository import, shell access, package installation or general build systems.
+2. Up to 32 local projects; 128 tasks per project; 16 concurrent attempts; 32 selected candidates; five attempts per task. Tests exercise eight concurrent Git attempts, not a production load SLA at every maximum.
+3. Profiles are immutable for retained histories. Criteria prose is not automatically an executable oracle. Extending scope requires reviewed source/profile/check changes and a new project.
+4. Local workers apply fixed patches and broadcast scripted intentions. They do not adapt to notes. Scripted providers are orchestration tests, not autonomous collaboration.
+5. Explicit replacement files are supported for observed conflicts; labeled fixture resolvers remain deterministic. No general semantic solver is claimed. Mixed contract revisions and reapplying integrated changes can require owner action or be rejected.
+6. Signals are bounded to 200 per project/12 per attempt; 20 weave recipes and five rehearsals per recipe. Retrieval is not agreement, causal improvement or a shared-file lock.
+7. Cloud coordinator and replay state use digest-checked transactional chunks; coordinator state is capped at 8 MB. Unit-test transaction doubles do not prove real Durable Object failure behavior.
+8. Provisioning, build and revert operations are synchronous; integration waits for active attempts to finish. Cloud validation is serialized separately. Remote cold-start/latency behavior remains unmeasured.
+9. The optional lost-response hook runs **after a real push**, but is not itself process-kill/cold-restart testing. It is disabled by default and owner-gated. Full deployed restart/recovery testing remains open.
+10. Cleanup preserves referenced provenance indefinitely. There is no automatic retention policy, currency meter or full resource teardown. Storage and container charges require operator monitoring.
+11. Revert applies only to the current published receipt and reviewed file tree. It does not reverse external side effects, migrations or later independent changes.
+12. Expected observations remain outside candidate execution; finite checks do not prove universal correctness or absence of malicious behavior. Local Node/VM protection is not an OS sandbox.
+13. Provider-call timing measures HTTP intervals, not provider-side GPU activity. Failed/unknown responses keep conservative token charges. Planning prices are not invoices or enforceable third-party currency caps.
+14. Secret scanning/redaction covers configured values and known patterns, not every possible secret or private fact. Public snapshots, source, logs and video need human review.
+15. Local persistence is single-process rename-based storage, not power-loss-safe distributed persistence. A fresh extraction on the same machine is not an independent clean-machine installation.
+16. The standalone replay is recorded data and cannot execute work. The captioned local demo is useful product evidence, not proof of Cloudflare or real-model operation.
+17. A draft archive does not publish source, create a release tag, approve legal representations, make a video public, or submit the competition form. None of those actions is automatic.
 
-1. One controlled RelayBoard project per configured workspace. No arbitrary imports or package installation. Import was optional in the PRD; this implementation rejects it rather than executing unknown projects.
-2. Three task kinds and a fixed acceptance profile. Live agents can edit within those tasks, but new prose does not automatically create executable criteria. Pure TypeScript exports only; imports and general build systems are unsupported.
-3. Local rendezvous messages are scripted broadcasts; fixture patches do not adapt to discussion. Live signal tools have scripted-provider coverage, not real-model cooperation evidence. Recipes are limited to twenty per workspace and five rehearsals each; rehearsal waits for active attempts to finish.
-4. The resolver is an explicitly selected **versioned deterministic fixture**, not a general live resolution agent. Mixed contract revisions require owner action, not an invented compromise. Reapplying integrated changes may be rejected.
-5. Cloud provisioning/build/revert operations are synchronous, not fully featured background-job UIs. Integration construction waits for active attempts to end. Validation is serialized separately. These choices limit throughput and need remote latency testing.
-6. Expired running cloud work is fenced and replaced explicitly, not blindly replayed. Failure classification, abandoned-resource handling and provisioning recovery still require remote fault-injection testing.
-7. Cleanup preserves all referenced provenance indefinitely. There is no automatic retention/garbage-collection policy or production storage/cost planner.
-8. Revert only supports the currently published receipt and the controlled fixture tree. It cannot reverse external side effects, migrations, or later independent changes.
-9. Secret redaction covers configured values and known patterns, not every possible secret. Public exports/replays require manual review. Private repositories remain unsupported.
-10. Token accounting is conservative on failed/unknown responses. It is not a currency meter, provider invoice reconciliation or proof that a third-party provider honors a requested limit. Cloud resource charges require operator monitoring.
-11. Validation proves the selected bounded observations, not universal semantic correctness or absence of malicious behavior. A digest-pinned image must be observed remotely. Node/VM/container dependency security needs independent review.
-12. Local file persistence is single-process rename-based storage, not power-loss-safe distributed persistence. Cloud durability uses a separate Durable Object backend; equivalence across real failure boundaries is not yet proven.
-13. Five local sequential/parallel fixture trials are not the required live benchmark. Human review timing, live costs, five real paired trials, independent fresh-machine installation, demo recording, eligibility, rights, licensing approval and submission remain open.
-
-Use `npm run release:check` to inspect the evidence ledger. It intentionally exits nonzero while release gates are open.
+`npm run release:check` intentionally exits nonzero while external gates remain open. Do not change a gate to verified to make the number look better; add actual evidence.

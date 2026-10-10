@@ -1,0 +1,14 @@
+{
+  "accountId": "REPLACE_WITH_REAL_32_HEX_ACCOUNT_ID",
+  "workerName": "changemesh-review",
+  "workspaceId": "changemesh-reviewed-workspace",
+  "databaseId": "REPLACE_WITH_REAL_D1_UUID",
+  "databaseName": "changemesh-members",
+  "bucketName": "changemesh-evidence",
+  "artifactsNamespace": "changemesh-reviewed-experiment",
+  "accessIssuer": "https://YOUR-TEAM.cloudflareaccess.com",
+  "accessAudience": "REPLACE_WITH_EXACT_APPLICATION_AUDIENCE",
+  "mode": "deterministic",
+  "enabled": false,
+  "verificationEnabled": false
+}

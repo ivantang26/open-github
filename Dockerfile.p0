@@ -1,8 +1,12 @@
-FROM node:24.21.0-trixie-slim
-COPY --from=docker.io/cloudflare/sandbox:1.0.0 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+# Public registry digests verified against Docker Hub tag metadata on 2026-10-07.
+# A real build and deployed image inspection are still required; tags alone are not evidence.
+FROM node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
+COPY --from=docker.io/cloudflare/sandbox:1.0.0@sha256:5bc187515bad0d9d486a4f1476f7d8ad39fe97c57965f044e4b0a0dcc93eac06 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
 RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates git coreutils \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /workspace /opt/changemesh
 COPY packages/validation/harness.mjs /opt/changemesh/harness.mjs
-RUN chmod 0555 /opt/changemesh && chmod 0444 /opt/changemesh/harness.mjs
+# Match the controller's normalized protected-harness digest on Windows checkouts too.
+RUN node -e "const fs=require('node:fs'),p='/opt/changemesh/harness.mjs';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n'))" \
+    && chmod 0555 /opt/changemesh && chmod 0444 /opt/changemesh/harness.mjs
 CMD ["sleep", "infinity"]

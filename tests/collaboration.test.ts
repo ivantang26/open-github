@@ -120,7 +120,7 @@ describe('Weaves are pinned alternatives, not floating branches or approvals', (
     const wid = await save(s, 'none', selected.map(c => c.id)), weave = s.state.weaves!.find(w => w.id === wid)!;
     const coverage = weaveCoverage(s.state, weave.candidateIds, weave.contractRevision);
     expect(coverage.filter(c => c.selected).map(c => c.id)).toEqual(['empty-state']); expect(coverage).toHaveLength(3);
-    await expect(save(s, 'csv-fixture', selected.map(c => c.id))).rejects.toThrow('both CSV');
+    await expect(save(s, 'csv-fixture', selected.map(c => c.id))).rejects.toMatchObject({ code: 'INVALID_RESOLUTION' });
     const iid = await command(s, 'weave.rehearse', { weaveId: wid }); expect(s.state.integrations.find(i => i.id === iid)?.status).toBe('ready');
     expect(s.state.weaves!.find(w => w.id === wid)?.recipeDigest).toBe(weave.recipeDigest);
   });

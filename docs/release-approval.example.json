@@ -1,0 +1,9 @@
+{
+  "approvedBy": "OWNER MUST REVIEW AND COMPLETE",
+  "eligibilityConfirmed": false,
+  "publicationRightsConfirmed": false,
+  "licenseConfirmed": false,
+  "publicSourceUrl": "https://github.com/OWNER/REPOSITORY/tree/REVIEWED-TAG",
+  "demoVideoUrl": "https://VIDEO-HOST/REVIEWED-VIDEO",
+  "approvedAt": "OWNER MUST SUPPLY AN ISO-8601 TIMESTAMP"
+}

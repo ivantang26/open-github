@@ -3,15 +3,18 @@ import type { Evidence, MeshState, TaskKind } from '../domain/types';
 import type { GitGrant } from '../domain/security';
 import type { RepositoryRuntime } from '../runner/protocol';
 import type { P0Bindings } from './bindings';
-import { fixtureFiles, protectedHarness } from './fixture.generated';
-import { executionInput, observe, profileDescriptor, validationCases } from '../validation/profile';
+import { protectedHarness } from './fixture.generated';
+import { executionInput, observe, describeProfile, validationCases } from '../validation/profile';
+import { relayboard } from '../projects/catalog';
+import type { ProjectProfile } from '../projects/profile';
+import { loadMeshState } from './persistence';
 
 type Repo = { name: string; remote: string; platformId: string; status: 'creating' | 'ready'; lastOid?: string };
 const gitOptions = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=ChangeMesh', '-c', 'user.email=agent@changemesh.invalid', '-c', 'http.followRedirects=false'];
 export class CloudRuntime implements RepositoryRuntime {
   isolated = true; canonical = 'canonical'; root: string;
   private validationTail: Promise<unknown> = Promise.resolve();
-  constructor(private env: P0Bindings, private storage: DurableObjectStorage, public projectKey: string) { this.root = projectKey; }
+  constructor(private env: P0Bindings, private storage: DurableObjectStorage, public projectKey: string, public profile: ProjectProfile = relayboard) { this.root = projectKey; }
   location(logicalId: string) { if (!/^(att|int|val|pub)_[a-f0-9]{16}$/.test(logicalId)) throw new DomainError('INVALID_ID', 'Unsafe execution identifier.', 422); return logicalId; }
   private sandbox(logicalId: string) { return this.env.EXECUTION.getByName(`${digest(this.projectKey).slice(0, 20)}-${logicalId}`); }
   private async repo(logicalId = 'canonical') { const r = await this.storage.get<Repo>(`repo:${logicalId}`); if (!r?.remote) throw new DomainError('REPOSITORY_UNAVAILABLE', 'Repository provisioning is incomplete.', 503); return r; }
@@ -39,7 +42,7 @@ export class CloudRuntime implements RepositoryRuntime {
     await this.storage.put(`repo:${logicalId}`, result); return result;
   }
   private async connect(logicalId: string, repository: Repo, scope: 'read' | 'write', role: GitGrant['role']) {
-    const state = await this.storage.get<MeshState>('mesh');
+    const state = await loadMeshState(this.storage);
     const attempt = role === 'attempt' ? state?.attempts.find(a => a.id === logicalId) : undefined;
     const operation = role === 'publisher' ? state?.operations.find(o => o.phase === 'publishing' && o.newOid === repository.lastOid) : undefined;
     const grantId = id('grant');
@@ -59,8 +62,8 @@ export class CloudRuntime implements RepositoryRuntime {
     const logicalId = 'provision'; const sandbox = this.sandbox(logicalId);
     await sandbox.setup(this.projectKey, logicalId, 'provisioner');
     await sandbox.exec(['rm', '-rf', '/workspace'], '/'); await sandbox.exec(['mkdir', '-p', '/workspace'], '/');
-    await this.git(logicalId, 'init', '-b', 'main'); await this.write(logicalId, fixtureFiles);
-    const head = await this.commit(logicalId, 'Initialize RelayBoard controlled template');
+    await this.git(logicalId, 'init', '-b', 'main'); await this.write(logicalId, this.profile.files);
+    const head = await this.commit(logicalId, `Initialize ${this.profile.name} controlled template`);
     const grant = await this.connect(logicalId, canonical, 'write', 'provisioner');
     try { await this.git(logicalId, 'push', canonical.remote, `${head}:refs/heads/main`); }
     finally { await this.storage.delete(`grant:${grant}`); await sandbox.stop(); }
@@ -126,12 +129,21 @@ export class CloudRuntime implements RepositoryRuntime {
       const actual = await this.head(); if (actual === next) return actual;
       if (actual !== expected) throw new DomainError('CANDIDATE_STALE', 'Canonical head changed before guarded publication.');
       await this.git(publisher, 'push', `--force-with-lease=refs/heads/main:${expected}`, canonical.remote, `${next}:refs/heads/main`);
+      if (await this.storage.get(`verification:lose-response:${folder}`) === 'armed') {
+        await this.storage.put(`verification:lose-response:${folder}`, 'triggered');
+        throw new DomainError('INJECTED_PUBLICATION_LOSS', 'Controlled fault: Git push succeeded but its response was withheld.');
+      }
       return this.head();
     } finally { await this.storage.delete(`grant:${writeGrant}`); await sandbox.stop(); }
   }
   async readPinned(oid: string, name: string) { oidSchema.parse(oid); assertPath(name); const repo = await this.repo(); using handle = await this.env.ARTIFACTS.get(repo.name); const file = await handle.readFile({ ref: oid, path: name }); if (!file || file.size > 2_000_000) throw new DomainError('NOT_FOUND', 'Pinned file unavailable.', 404); return file.text(); }
   async evidencePayload(evidenceId: string) { if (!/^ev_[a-f0-9]{16}$/.test(evidenceId)) throw new Error('Invalid evidence ID.'); const obj = await this.env.EVIDENCE.get(`${digest(this.projectKey)}/${evidenceId}.json`); if (!obj) throw new Error('Evidence missing.'); return obj.text(); }
-  async profileDigest() { return digest(protectedHarness + profileDescriptor); }
+  async injectPublicationResponseLoss(integrationId: string) {
+    this.location(integrationId);
+    if (!integrationId.startsWith('int_')) throw new Error('An integration identity is required.');
+    await this.storage.put(`verification:lose-response:${integrationId}`, 'armed');
+  }
+  async profileDigest() { return digest(protectedHarness + describeProfile(this.profile)); }
   async validate(folder: string, oid: string, kinds: TaskKind[]): Promise<Evidence> {
     const job = this.validationTail.then(() => this.validateJob(folder, oid, kinds)); this.validationTail = job.catch(() => {}); return job;
   }
@@ -149,11 +161,11 @@ export class CloudRuntime implements RepositoryRuntime {
       await sandbox.exec(['chmod', '-R', 'a-w', '/workspace']);
       const imageIdentity = await sandbox.imageIdentity(), imageDigest = imageIdentity?.match(/sha256:[a-f0-9]{64}/)?.[0];
       if (!imageDigest) throw new DomainError('PROFILE_MISMATCH', 'Validation requires an observed, digest-pinned container image.');
-      const cases = validationCases(kinds, id('input'));
+      const cases = validationCases(kinds, id('input'), this.profile), profileDescriptor = describeProfile(this.profile);
       const result = await sandbox.exec(['node', '--permission', '--experimental-vm-modules', '--allow-fs-read=/workspace', '--allow-fs-read=/opt/changemesh', '/opt/changemesh/harness.mjs', '/workspace', JSON.stringify(executionInput(cases))], '/workspace', true);
       const checks = observe(cases, result.stdout);
       const payload = JSON.stringify({ checks, stdout: result.stdout, exitCode: result.exitCode, oid, cases, profile: profileDescriptor, imageDigest });
-      const evidence: Evidence = { id: id('ev'), candidateOid: oid, profileDigest: await this.profileDigest(), payloadDigest: digest(payload), checks, exitCode: result.exitCode === 0 && checks.every(c => c.passed) ? 0 : 1, startedAt, finishedAt: now(), imageDigest, dependencyLockDigest: digest('no lockfile: dependency-free RelayBoard fixture'), runtime: 'Cloudflare isolated validation container / Node 24 / denied egress / unprivileged read-only execution', command: 'node --permission --experimental-vm-modules /opt/changemesh/harness.mjs <exact-commit> <observation-inputs>' };
+      const evidence: Evidence = { id: id('ev'), candidateOid: oid, profileDigest: await this.profileDigest(), payloadDigest: digest(payload), checks, exitCode: result.exitCode === 0 && checks.every(c => c.passed) ? 0 : 1, startedAt, finishedAt: now(), imageDigest, dependencyLockDigest: digest('no lockfile: dependency-free project profile'), runtime: 'Cloudflare isolated validation container / Node 24 / denied egress / unprivileged read-only execution', command: 'node --permission --experimental-vm-modules /opt/changemesh/harness.mjs <exact-commit> <observation-inputs>' };
       evidence.logRef = `${digest(this.projectKey)}/${evidence.id}.json`;
       await this.env.EVIDENCE.put(`${digest(this.projectKey)}/${evidence.id}.json`, payload, { httpMetadata: { contentType: 'application/json' } });
       if (digest(await this.evidencePayload(evidence.id)) !== evidence.payloadDigest) throw new Error('Retained evidence digest mismatch.');
@@ -162,7 +174,7 @@ export class CloudRuntime implements RepositoryRuntime {
   }
   async release(logicalId: string) { await this.sandbox(logicalId).stop(); }
   async cleanup() {
-    const state = await this.storage.get<MeshState>('mesh');
+    const state = await loadMeshState(this.storage);
     if (state?.attempts.some(a => a.state === 'running') || state?.operations.some(o => o.phase === 'publishing')) throw new DomainError('ACTIVE_RESOURCES', 'Stop active execution and reconcile publication before cleanup.');
     const grants = await this.storage.list<GitGrant>({ prefix: 'grant:' }); for (const key of grants.keys()) await this.storage.delete(key);
     const repos = await this.storage.list<Repo>({ prefix: 'repo:' });

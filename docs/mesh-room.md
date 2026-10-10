@@ -37,7 +37,7 @@ A weave is a saved recipe for a possible combined change:
 
 - Ordered immutable candidate IDs and exact source heads.
 - Expected canonical head and pinned contract/policy/profile.
-- Explicit choice of no repair or the known CSV fixture resolver.
+- Explicit choice of no repair or the selected profile's known fixture resolver.
 - A recipe digest, creator and retained trial references.
 
 Select admitted fragments in the graph, name the combination, then **Save weave**. This stores metadata only. **Rehearse** creates a separate real Git integration trial through the existing trusted builder. It can produce a textual conflict, failed evidence, or a reviewable exact commit. It cannot approve or publish.
@@ -47,21 +47,23 @@ Try these two recipes using the same three fixture fragments:
 1. **Original fragments**, without repair: the two CSV patches really conflict.
 2. **Both intentions preserved**, with the explicitly selected fixture resolver: a new trial preserves escaping and optional headers and runs the combined protected checks.
 
-[See the local fixture comparison screenshot](evidence/mesh-weave-comparison.png). It records the browser test before approval, not a real-model or cloud execution.
+[The historical local comparison screenshot](evidence/mesh-weave-comparison.png) records the earlier browser test before approval, not real-model or cloud execution. The current-source capture is generated at `release/mesh-weave-comparison.png`; see [current verification](verification.md) for the recording and source identity.
 
 Both futures remain visible. The original fragments and canonical main stay unchanged by rehearsal. Select **Review trial** to open that exact trial—even an older failing one—not whichever trial was created last. Approval and publication remain separate actions in Review, with weave identity bound into the review tuple.
 
 The coverage list says which criteria the selected candidates **claim**; a partial selection is not presented as the complete contract, and check results remain separate. A changed head, policy, validation profile, superseded candidate, or already integrated candidate prevents reusing a stale recipe for execution. Save a new recipe rather than quietly moving its inputs.
 
-The prototype retains twenty recipes per workspace and permits five rehearsals per recipe. Repeated commands with the same idempotency key return the original result. Building currently waits for active attempts to finish or be interrupted, as with the existing integration builder; rehearsal is not background speculative execution during active coding.
+The prototype retains twenty recipes per project and permits five rehearsals per recipe. Repeated commands with the same idempotency key return the original result. Building currently waits for active attempts to finish or be interrupted, as with the existing integration builder; rehearsal is not background speculative execution during active coding.
 
 ## Commands and code
 
 All human actions use the existing authenticated, optimistic-versioned command endpoint:
 
 - `coordination.post`: `{ path, kind, message, replyTo? }`
-- `weave.create`: `{ name, candidateIds, resolution: "none" | "csv-fixture" }`
+- `weave.create`: `{ name, candidateIds, resolution: "none" | "profile-fixture" }`
 - `weave.rehearse`: `{ weaveId }`
+
+RelayBoard and RouteKit use this same room; named projects retain separate recipes and threads. Selections are bounded to 32 candidates. The earlier `csv-fixture` value remains a compatibility alias. Explicit non-fixture conflict replacements are supplied from Review, not silently inserted into a weave recipe. See [profiles](project-profiles.md).
 
 Owners and builders can create/rehearse recipes. Reviewers can discuss and review but cannot allocate rehearsal execution. Viewers and public replay visitors cannot mutate anything.
 

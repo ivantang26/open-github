@@ -18,6 +18,17 @@ The API binds to loopback and checks Host, Origin and JSON input. Optional `CHAN
 - Output sizes, model turns, context, per-request completion, wall time and token reservations are bounded. Unknown provider responses retain conservative charges. Dollar costs and Cloudflare resource billing are not verified automatically.
 - Cloud snapshots redact configured secrets and known token shapes. This is not universal secret detection. Public replay publication is a separate, explicit operator action; manually review every uploaded field and source file.
 
+## Profile, persistence and operator-tool additions
+
+- Public profile metadata excludes fixture patches and expected results. Task scope is enforced separately from contract-wide scope on edits and candidate admission. Named cloud projects require exact pre-seeded owner membership.
+- Explicit resolutions are limited to observed conflict files. They do not become authority to change other paths or bypass evidence/review.
+- Chunked storage has an 8 MB cap and digest-checked manifest; transactional test doubles do not establish deployed durability.
+- Credential-bearing CLI requests stay on the approved HTTPS origin and do not follow redirects. Access identity and internal upload credentials are separate. Artifacts destinations must match the configured namespace before a Git token is sent.
+- Smoke cleanup is session-bound; partial failures retain generated resource identities. No script deletes arbitrary account resources.
+- `VERIFICATION_ENABLED` defaults off. Only an owner can arm controlled publication-response loss. Disable it outside deliberate recovery testing.
+- Spending approvals and conservative local trial reservations reduce accidental repeated calls, but are not Cloudflare billing hard stops or provider invoices.
+- Source/video/replay generation is local-only. Configured-secret scanning is a guard, not universal privacy or license clearance.
+
 ## Incident controls
 
 Pause new dispatch, interrupt attempts, and disable publication separately. Cancellation revokes authority before termination can be confirmed. A failed container stop emits `cleanup.required`; a stopped-looking UI must not imply that a remote process is dead. Run owner cleanup and inspect platform resources.
@@ -28,4 +39,4 @@ Pause new dispatch, interrupt attempts, and disable publication separately. Canc
 
 Attempt public internet, localhost, metadata/private-network access and redirects; try expired or cross-project grants; probe container/VM escape behavior; confirm no provider/canonical credentials are present; cancel during a Git request and during provider inference; inject duplicate callbacks and coordinator restarts; forge runner output; alter retained evidence; reject stale-head pushes; lose the publication response; verify cleanup after partial provisioning. Repeat authenticated HTTP role tests against Access and D1, not just local pure functions.
 
-The generated SDK types and Worker bundle do not prove any of these deployment properties. Base container tags must be built, scanned and pinned to observed digests. `.dockerignore` prevents local data, PRDs, keys and node_modules from entering the image build context.
+The generated SDK types and Worker bundle do not prove any of these deployment properties. The base/shim references are digest-pinned, but the actual built and deployed image still must be executed, scanned and inspected. `.dockerignore` prevents local data, PRDs, keys and node_modules from entering the image build context.

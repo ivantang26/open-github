@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MeshService } from '../packages/coordinator/service';
 import { id, reviewTuple } from '../packages/domain/guards';
+import { sourceIdentity } from './lib/source';
 const value = (flag: string) => process.argv[process.argv.indexOf(flag) + 1];
 const samples = process.argv.includes('--samples') ? Number(value('--samples')) : 5;
 if (!Number.isInteger(samples) || samples < 1 || samples > 10 || process.argv.includes('--live')) throw new Error('This is a local deterministic benchmark only; use --samples 1..10.');
@@ -27,6 +28,6 @@ for (const concurrency of [1, 3]) for (let trial = 1; trial <= samples; trial++)
 }
 const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * p) - 1)];
 const summary = [1, 3].map(concurrency => ({ concurrency, p50Ms: percentile(runs.filter(r => r.concurrency === concurrency).map(r => r.totalToReceiptMs), .5), p95Ms: percentile(runs.filter(r => r.concurrency === concurrency).map(r => r.totalToReceiptMs), .95) }));
-const report = { recordedAt: new Date().toISOString(), mode: 'deterministic', node: process.version, platform: process.platform, samplesPerMode: samples, noArtificialDelay: true, limitation: 'Local Git fixture timings only. No model inference, cloud work, or measured human review. This is not evidence of live-agent speedup.', summary, observedMedianRatio: summary[0].p50Ms / summary[1].p50Ms, runs };
+const report = { recordedAt: new Date().toISOString(), source: await sourceIdentity(), mode: 'deterministic', node: process.version, platform: process.platform, samplesPerMode: samples, noArtificialDelay: true, limitation: 'Local Git fixture timings only. No model inference, cloud work, or measured human review. This is not evidence of live-agent speedup.', summary, observedMedianRatio: summary[0].p50Ms / summary[1].p50Ms, runs };
 await mkdir('docs/evidence', { recursive: true }); await writeFile('docs/evidence/benchmark.deterministic.json', JSON.stringify(report, null, 2));
 console.log('Wrote docs/evidence/benchmark.deterministic.json. Do not report this as a live-model benchmark.');

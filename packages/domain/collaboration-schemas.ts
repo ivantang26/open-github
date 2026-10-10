@@ -5,6 +5,6 @@ export const signalInputSchema = z.object({
   message: z.string().trim().min(3).max(1200), replyTo: z.string().max(80).optional(),
 }).strict();
 export const weaveInputSchema = z.object({
-  name: z.string().trim().min(3).max(80), candidateIds: z.array(z.string().max(80)).min(1).max(6),
-  resolution: z.enum(['none', 'csv-fixture']).default('none'),
+  name: z.string().trim().min(3).max(80), candidateIds: z.array(z.string().max(80)).min(1).max(32),
+  resolution: z.enum(['none', 'csv-fixture', 'profile-fixture']).default('none'),
 }).strict();

@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { assertPath, assertScope, digest, DomainError } from '../domain/guards';
 import { signalInputSchema } from '../domain/collaboration-schemas';
 import type { Attempt, Check, Evidence, MeshState, TaskKind } from '../domain/types';
+import type { ProjectProfile } from '../projects/profile';
 
 export interface RepositoryRuntime {
-  root: string; canonical: string; isolated: boolean;
+  root: string; canonical: string; isolated: boolean; profile: ProjectProfile;
+  injectPublicationResponseLoss?(integrationId: string): Promise<void>;
   init(): Promise<string>; head(): Promise<string>; location(id: string): string;
   fork(id: string, baseOid: string): Promise<string>;
   git(folder: string, ...args: string[]): Promise<string>;
@@ -29,7 +31,7 @@ export const actionSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('read_signals'), after: z.number().int().nonnegative().default(0) }).strict(),
   signalInputSchema.extend({ tool: z.literal('signal') }),
   z.object({ tool: z.literal('edit_file'), path: z.string().max(200), expectedDigest: z.string().regex(/^[a-f0-9]{64}$/), content: z.string().max(100000) }).strict(),
-  z.object({ tool: z.literal('check'), profile: z.literal('relayboard') }).strict(),
+  z.object({ tool: z.literal('check'), profile: z.string().regex(/^[a-z][a-z0-9-]{2,47}$/) }).strict(),
   z.object({ tool: z.literal('checkpoint'), summary: z.string().min(1).max(1500), nextActions: z.array(z.string().max(300)).max(8) }).strict(),
   z.object({ tool: z.literal('finish'), summary: z.string().min(1).max(1500) }).strict(),
 ]);
@@ -42,9 +44,12 @@ export interface AgentProvider {
 export function assertAgentFile(attempt: Attempt, path: string, write = false) {
   assertPath(path);
   if (!attempt.contextBundle) throw new DomainError('CONTEXT_MISSING', 'Pinned context is required.');
-  const readable = [...attempt.contextBundle.task.paths, 'README.md', 'tickets.json', 'src/export.ts', 'src/empty-state.ts'];
+  const readable = attempt.contextBundle.files || [...attempt.contextBundle.task.paths, 'README.md', 'tickets.json', 'src/export.ts', 'src/empty-state.ts'];
   if (!readable.includes(path)) throw new DomainError('SCOPE_VIOLATION', 'File is not in the bounded context.');
-  if (write) assertScope([path], attempt.contextBundle.contract);
+  if (write) {
+    assertScope([path], attempt.contextBundle.contract);
+    if (!attempt.contextBundle.task.paths.includes(path)) throw new DomainError('SCOPE_VIOLATION', 'Edits must stay within the pinned task scope.');
+  }
 }
 export function checkedEdit(attempt: Attempt, path: string, original: string, expectedDigest: string, content: string) {
   assertAgentFile(attempt, path, true);

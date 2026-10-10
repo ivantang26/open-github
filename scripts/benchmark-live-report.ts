@@ -1,0 +1,18 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { sourceIdentity, safeOutput } from './lib/source';
+const flag = process.argv.indexOf('--manifest');
+if (flag < 0) throw new Error('Provide --manifest <JSON array of cloud:exercise report paths>. This analyzer never runs or pays for models.');
+const names = z.array(z.string().min(1)).length(10).parse(JSON.parse(await readFile(process.argv[flag + 1], 'utf8')));
+const schema = z.object({ kind: z.literal('remote-live-exercise'), passed: z.literal(true), projectId: z.string(), template: z.string(), trial: z.number().int().min(1).max(5), concurrency: z.union([z.literal(1), z.literal(3)]), model: z.string().min(1), automatedPublication: z.boolean(), source: z.object({ implementationDigest: z.string().length(64) }), timings: z.object({ attemptsMs: z.number().positive(), humanReviewMs: z.null() }), metrics: z.object({ realCandidateAttempts: z.number().min(3), successfulRealProviderCalls: z.number().min(3), tokensAccounted: z.number().nonnegative(), threeLiveCandidates: z.boolean(), latestReceiptOnMain: z.literal(true) }) }).passthrough();
+const reports = await Promise.all(names.map(async n => schema.parse(JSON.parse(await readFile(n, 'utf8')))));
+if (new Set(reports.map(r => r.projectId)).size !== 10 || new Set(reports.map(r => `${r.trial}:${r.concurrency}`)).size !== 10) throw new Error('Ten distinct fresh projects and five unique sequential/parallel pairs are required.');
+const sources = new Set(reports.map(r => r.source.implementationDigest)), models = new Set(reports.map(r => r.model)), profiles = new Set(reports.map(r => r.template));
+if (sources.size !== 1 || models.size !== 1 || profiles.size !== 1 || reports.some(r => r.concurrency === 3 && !r.metrics.threeLiveCandidates)) throw new Error('Pairing requires identical code/model/profile and three observed parallel candidate attempts.');
+const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1];
+const pairs = Array.from({ length: 5 }, (_, i) => { const sequential = reports.find(r => r.trial === i + 1 && r.concurrency === 1)!, parallel = reports.find(r => r.trial === i + 1 && r.concurrency === 3)!; return { trial: i + 1, sequentialMs: sequential.timings.attemptsMs, parallelMs: parallel.timings.attemptsMs, ratio: sequential.timings.attemptsMs / parallel.timings.attemptsMs, sequentialTokens: sequential.metrics.tokensAccounted, parallelTokens: parallel.metrics.tokensAccounted }; });
+await mkdir('release', { recursive: true });
+await writeFile(safeOutput('release/benchmark.live.json'), JSON.stringify({ schemaVersion: 1, kind: 'paired-live-observations', passed: true, recordedAt: new Date().toISOString(), analyzerSource: await sourceIdentity(), executionDigest: [...sources][0], model: [...models][0], profile: [...profiles][0], samplesPerMode: 5, reports: names, pairs,
+  summary: [1, 3].map(concurrency => { const values = reports.filter(r => r.concurrency === concurrency).map(r => r.timings.attemptsMs); return { concurrency, p50AttemptMs: percentile(values, .5), p95AttemptMs: percentile(values, .95) }; }),
+  humanReviewMs: null, providerInvoiceUsd: null, limitation: 'Five pairs are descriptive evidence, not a population speedup estimate. No human review time, invoice, causal cooperation improvement, or treatment of omitted failed trials is inferred. Publish failures/retries and billing records alongside this report; do not cherry-pick.' }, null, 2));
+console.log('Wrote release/benchmark.live.json from ten real passing reports. Review failed trials and billing separately.');

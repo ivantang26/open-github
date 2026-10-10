@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { ArrowUpRight, Check, Loader2, X } from 'lucide-react';
 
-export function Button({ children, variant = 'secondary', busy, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; busy?: boolean }) {
-  return <button {...props} disabled={props.disabled || busy} className={`button ${variant} ${className}`}>{busy && <Loader2 size={15} className="spin" />}{children}</button>;
+export function Button({ children, variant = 'secondary', busy, type = 'button', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; busy?: boolean }) {
+  return <button {...props} type={type} disabled={props.disabled || busy} className={`button ${variant} ${className}`}>{busy && <Loader2 size={15} className="spin" />}{children}</button>;
 }
 export function Badge({ children, tone = 'neutral', dot = false }: { children: ReactNode; tone?: string; dot?: boolean }) {
   return <span className={`badge ${tone}`}>{dot && <span className="status-dot" />}{children}</span>;
@@ -27,7 +27,7 @@ export function MeshLogo({ small = false }: { small?: boolean }) {
 }
 export function CopyValue({ value }: { value: string }) {
   const ref = useRef<HTMLButtonElement>(null);
-  return <button ref={ref} className="copy-value" title={`Copy ${value}`} onClick={async () => { try { await navigator.clipboard.writeText(value); if (ref.current) ref.current.dataset.copied = 'true'; setTimeout(() => { if (ref.current) delete ref.current.dataset.copied; }, 1500); } catch { /* Value remains selectable. */ } }}><code>{value.length > 16 ? value.slice(0, 12) : value}</code><ArrowUpRight className="copy-arrow" size={12}/><Check className="copy-check" size={12}/></button>;
+  return <button type="button" ref={ref} className="copy-value" title={`Copy ${value}`} onClick={async () => { try { await navigator.clipboard.writeText(value); if (ref.current) ref.current.dataset.copied = 'true'; setTimeout(() => { if (ref.current) delete ref.current.dataset.copied; }, 1500); } catch { /* Value remains selectable. */ } }}><code>{value.length > 16 ? value.slice(0, 12) : value}</code><ArrowUpRight className="copy-arrow" size={12}/><Check className="copy-check" size={12}/></button>;
 }
 export function timeAgo(date: string) {
   const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(date)) / 1000));

@@ -8,7 +8,7 @@ export function authorize(member: Membership | undefined, workspaceId: string, p
   if (!member || member.workspaceId !== workspaceId || member.projectId !== projectId) throw new DomainError('NOT_FOUND', 'Project not found.', 404);
   if (!['owner', 'builder', 'reviewer', 'viewer'].includes(member.role)) throw new DomainError('FORBIDDEN', 'Invalid membership role.', 403);
   const review = command?.startsWith('review.') || command === 'integration.publish';
-  const owner = command?.startsWith('policy.') || command === 'project.cleanup' || command === 'publication.reconcile' || command === 'contract.supersede';
+  const owner = command?.startsWith('policy.') || command === 'project.cleanup' || command === 'publication.reconcile' || command === 'contract.supersede' || command?.startsWith('verification.');
   if (command && (member.role === 'viewer' || (owner && member.role !== 'owner') || (review && !['owner', 'reviewer'].includes(member.role)) || (!review && !owner && command !== 'coordination.post' && member.role === 'reviewer'))) throw new DomainError('FORBIDDEN', 'Your role cannot perform this command.', 403);
   return member;
 }

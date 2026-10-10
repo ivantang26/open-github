@@ -1,5 +1,7 @@
 # ChangeMesh — Cloud Deployment and Final Release Guide
 
+> **Historical P0 runbook.** Current project profiles, guarded deployment commands, Access-aware verification, spending approval, demo recording and packaging are documented in [docs/cloud.md](docs/cloud.md), [docs/competition-entry.md](docs/competition-entry.md) and [docs/verification.md](docs/verification.md). Follow those current instructions. The older counts, single-project assumptions and command examples below are retained as history, not the current release procedure.
+
 > **Status: implementation advanced; cloud execution and release are not yet certified.**
 > This is an operator runbook, not evidence of a successful deployment. Creating this document does not deploy resources, authorize spending, publish source, or submit an entry.
 

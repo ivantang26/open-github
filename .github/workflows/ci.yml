@@ -1,8 +1,15 @@
-name: Verify implementation (no remote credentials)
+name: Verify prototype (no cloud or model credentials)
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  local:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -10,18 +17,31 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run doctor
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - run: npm run cloud:bundle
-      # Separately verifies the image build on this Docker-equipped runner.
-      # No cloud deployment, credential or paid model call is performed.
-      - run: npm run cloud:check
+      - run: npm run verify:local
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: test-artifacts
-          path: test-results/
+          name: local-verification-${{ matrix.os }}
+          path: |
+            release/local-verification.json
+            release/logs/
+            test-results/
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Real Docker image build + unprivileged, no-network fixture observation.
+      # This is still NOT Cloudflare execution or security certification.
+      - run: npm run cloud:container-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-verification
+          path: release/container-check.json

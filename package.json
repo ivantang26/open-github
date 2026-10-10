@@ -1,12 +1,17 @@
 {
   "name": "changemesh",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
+  "engines": { "node": ">=24.0.0", "npm": ">=10.0.0" },
   "type": "module",
   "description": "Intent-native collaboration for concurrent coding agents",
   "scripts": {
     "dev": "concurrently -k -n api,web -c cyan,green \"tsx watch apps/api/server.ts\" \"vite --host 127.0.0.1\"",
     "demo:local": "npm run dev",
+    "demo:record": "tsx scripts/record-demo.ts",
+    "demo:replay": "node scripts/replay-server.mjs release/replay",
+    "demo:check": "tsx scripts/check-replay.ts",
+    "verify:local": "tsx scripts/verify-local.ts",
     "build": "npm run typecheck && vite build",
     "start": "tsx apps/api/server.ts",
     "typecheck": "tsc --noEmit",
@@ -20,9 +25,16 @@
     "cloud:typecheck": "npm run cloud:types && tsc -p apps/cloud/tsconfig.json",
     "cloud:bundle": "npm run cloud:typecheck && tsx scripts/cloud-bundle.ts",
     "benchmark": "tsx scripts/benchmark.ts",
+    "benchmark:live-report": "tsx scripts/benchmark-live-report.ts",
     "release:check": "tsx scripts/release-check.ts",
+    "release:package": "tsx scripts/package-entry.ts",
+    "release:clean-install": "tsx scripts/clean-install.ts",
     "cloud:check": "npm run cloud:types && tsc -p apps/cloud/tsconfig.json && wrangler deploy --dry-run --config apps/cloud/wrangler.jsonc",
-    "cloud:deploy": "npm run build && wrangler deploy --config apps/cloud/wrangler.jsonc",
+    "cloud:configure": "tsx scripts/cloud-configure.ts",
+    "cloud:preflight": "tsx scripts/cloud-preflight.ts",
+    "cloud:container-check": "tsx scripts/container-check.ts",
+    "cloud:deploy": "tsx scripts/cloud-deploy.ts",
+    "cloud:exercise": "tsx scripts/cloud-exercise.ts",
     "cloud:smoke": "tsx scripts/cloud-smoke.ts",
     "cloud:publish-demo": "tsx scripts/publish-demo.ts"
   },
@@ -33,7 +45,9 @@
     "lucide-react": "0.468.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "zod": "3.24.2"
+    "zod": "3.24.2",
+    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/dm-sans": "5.3.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
@@ -48,6 +62,8 @@
     "typescript": "5.8.3",
     "vite": "8.3.2",
     "vitest": "5.0.3",
-    "wrangler": "4.147.0"
-  }
+    "wrangler": "4.148.0",
+    "fflate": "0.8.3"
+  },
+  "overrides": { "sharp": "0.35.5" }
 }

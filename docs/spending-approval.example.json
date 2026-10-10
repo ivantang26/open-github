@@ -1,0 +1,11 @@
+{
+  "approvedBy": "OWNER MUST REVIEW AND COMPLETE",
+  "expiresAt": "OWNER MUST SUPPLY AN EXPIRY TIMESTAMP",
+  "origin": "https://YOUR-ACTUAL-WORKER.workers.dev",
+  "accountId": "REPLACE_WITH_REAL_32_HEX_ACCOUNT_ID",
+  "maxCloudUsd": 0,
+  "maxModelUsd": 0,
+  "maxTrials": 1,
+  "maxAttempts": 3,
+  "tokenLimit": 192000
+}

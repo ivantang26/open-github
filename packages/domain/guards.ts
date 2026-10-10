@@ -20,14 +20,14 @@ export function requireValue<T>(value: T | undefined, message = 'Resource not fo
 export const oidSchema = z.string().regex(/^[a-f0-9]{40}$/);
 export const contractSchema = z.object({
   title: z.string().trim().min(3).max(120), outcome: z.string().trim().min(10).max(3000),
-  criteria: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,50}$/), text: z.string().trim().min(3).max(500) })).min(1).max(12),
-  allowedPaths: z.array(z.string().min(1)).min(1).max(20), forbiddenPaths: z.array(z.string().min(1)).min(1).max(20),
+  criteria: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,50}$/), text: z.string().trim().min(3).max(500) })).min(1).max(128),
+  allowedPaths: z.array(z.string().min(1)).min(1).max(128), forbiddenPaths: z.array(z.string().min(1)).min(1).max(128),
 }).strict();
 export const taskSchema = z.object({
   title: z.string().trim().min(3).max(120), description: z.string().trim().min(10).max(1500),
-  kind: z.enum(['csv-escaping', 'csv-header', 'empty-state']),
-  criteria: z.array(z.string()).min(1).max(12), dependencies: z.array(z.string()).max(5),
-  budgetTurns: z.number().int().min(3).max(20),
+  kind: z.string().regex(/^[a-z][a-z0-9-]{1,63}$/),
+  criteria: z.array(z.string()).min(1).max(128), dependencies: z.array(z.string()).max(127),
+  budgetTurns: z.number().int().min(3).max(40),
 }).strict();
 export function assertPath(path: string) {
   if (!path || path.startsWith('/') || /[\\:\x00-\x1f]/.test(path) || path.split('/').some(p => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) {

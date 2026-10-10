@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import { assertGraph, assertLease, assertPath, assertReviewable, assertScope, contractSchema, digest, DomainError, id, now, requireValue, reviewTuple, taskSchema } from '../domain/guards';
 import type { Attempt, Candidate, Contract, Integration, MeshState, Snapshot, TaskKind } from '../domain/types';
-import { patches, resolvedCSV } from '../runner/patches';
+import { relayboard } from '../projects/catalog';
+import { limits, profileView, type ProjectProfile } from '../projects/profile';
 import type { AgentProvider, RepositoryRuntime, StatePersistence } from '../runner/protocol';
 import { runLive } from '../runner/live';
 import { availableCandidates, weaveStaleness } from '../domain/collaboration';
 import { signalInputSchema, weaveInputSchema } from '../domain/collaboration-schemas';
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const pathsByKind: Record<TaskKind, string[]> = { 'csv-escaping': ['src/export.ts'], 'csv-header': ['src/export.ts'], 'empty-state': ['src/empty-state.ts'] };
+
 export class MeshService {
   state!: MeshState;
   store!: RepositoryRuntime;
@@ -20,13 +21,18 @@ export class MeshService {
   constructor(public root: string, public options: { delay?: number; readOnly?: boolean; authRequired?: boolean;
     runtime?: RepositoryRuntime; persistence?: StatePersistence; provider?: AgentProvider; deferExecution?: boolean;
     workspaceId?: string; projectId?: string; tokenLimit?: number; onPending?: () => Promise<void>;
+    profile?: ProjectProfile; verificationEnabled?: boolean;
   } = {}) {}
+  get profile() { return this.options.profile || this.store?.profile || relayboard; }
   async init() {
     this.persistence = this.options.persistence || new (await import('./persistence')).FilePersistence(this.root);
-    this.store = this.options.runtime || new (await import('../repositories/local-runtime')).LocalRuntime(this.root);
-    const saved = await this.persistence.load();
+    this.store = this.options.runtime || new (await import('../repositories/local-runtime')).LocalRuntime(this.root, this.options.profile);
+    const saved = await this.persistence.load(), view = profileView(this.profile);
+    if (saved?.project.profile && saved.project.profile.digest !== view.digest) throw new DomainError('PROFILE_CHANGED', 'This project was created with a different profile. Create a new project rather than silently changing retained instructions.');
     const head = await this.store.init();
     this.state = saved || this.seed(head);
+    this.state.project.profile = view;
+    this.state.providerCalls ||= [];
     if (this.state.schemaVersion !== 1) throw new Error('Unsupported state schema');
     this.state.policies ||= [structuredClone(this.state.policy)];
     this.state.confirmedTasks ||= [];
@@ -49,21 +55,14 @@ export class MeshService {
     return this;
   }
   private seed(head: string): MeshState {
-    const contract: Contract = { id: 'contract_relayboard', revision: 1, title: 'Better exports. A clearer board.',
-      outcome: 'Make RelayBoard exports reliable and give new users a helpful place to start. Preserve the existing ticket format and keep all changes small, focused, and independently reviewable.',
-      criteria: [{ id: 'csv-quotes', text: 'Escape commas, quotes, and line breaks in CSV fields.' }, { id: 'csv-header', text: 'Support an optional header row without changing column order.' }, { id: 'empty-state', text: 'Show a helpful next action when the ticket board is empty.' }],
-      allowedPaths: ['src/export.ts', 'src/empty-state.ts'], forbiddenPaths: ['package.json', 'tests/', '.github/'], digest: '', createdAt: now() };
+    const contract: Contract = { ...structuredClone(this.profile.contract), id: `contract_${this.options.projectId || this.profile.id}`, revision: 1, digest: '', createdAt: now() };
     contract.digest = digest(contract);
-    const defs: { kind: TaskKind; title: string; description: string; criteria: string[] }[] = [
-      { kind: 'csv-escaping', title: 'Make every CSV field safe', description: 'Escape commas, embedded quotes, and line breaks. Preserve the existing export shape.', criteria: ['csv-quotes'] },
-      { kind: 'csv-header', title: 'Add an optional header row', description: 'Let callers opt into CSV headers while preserving the id, title, status column order.', criteria: ['csv-header'] },
-      { kind: 'empty-state', title: 'Give empty boards a starting point', description: 'Replace the blank-board message with a clear invitation to create a first ticket.', criteria: ['empty-state'] },
-    ];
+    const defs = profileView(this.profile).tasks;
     return { schemaVersion: 1, version: 1, workspaceId: 'workspace_local',
-      project: { id: 'relayboard', name: 'RelayBoard', description: 'A little ticket board. A better way to build it.', canonicalHead: head, targetRef: 'refs/heads/main' },
-      contracts: [contract], tasks: defs.map((d, i) => ({ ...d, id: `task_${i + 1}`, paths: pathsByKind[d.kind], dependencies: [], budgetTurns: 10, state: 'queued', attemptIds: [], contractRevision: 1 })),
-      attempts: [], candidates: [], integrations: [], operations: [], receipts: [], events: [{ id: id('evt'), sequence: 1, type: 'project.created', entityId: 'relayboard', message: 'RelayBoard is ready. Three tasks, one shared intent.', occurredAt: now(), tone: 'success' }],
-      policy: { revision: 1, concurrency: 3, maxTurns: 20, maxRuntimeSeconds: 600, paused: false, publicationEnabled: true }, idempotency: {}, outbox: [] };
+      project: { id: this.options.projectId || this.profile.id, name: this.profile.name, description: this.profile.description, canonicalHead: head, targetRef: 'refs/heads/main', profile: profileView(this.profile) },
+      contracts: [contract], tasks: defs.map((d, i) => ({ ...structuredClone(d), id: `task_${i + 1}`, dependencies: [], state: 'queued', attemptIds: [], contractRevision: 1 })),
+      attempts: [], candidates: [], integrations: [], operations: [], receipts: [], providerCalls: [], events: [{ id: id('evt'), sequence: 1, type: 'project.created', entityId: this.options.projectId || this.profile.id, message: `${this.profile.name} is ready. ${defs.length} tasks, one shared intent.`, occurredAt: now(), tone: 'success' }],
+      policy: { revision: 1, concurrency: 3, maxTurns: 40, maxRuntimeSeconds: 600, paused: false, publicationEnabled: true }, idempotency: {}, outbox: [] };
   }
   private async save() { await this.persistence.save(this.state); }
   private event(type: string, entityId: string, message: string, tone: 'info' | 'success' | 'warning' = 'info') {
@@ -87,7 +86,7 @@ export class MeshService {
     if (this.state.project.canonicalHead === head) return false;
     this.state.project.canonicalHead = head; this.state.confirmedTasks = [];
     this.state.integrations.forEach(i => { if (['ready', 'approved'].includes(i.status) && i.expectedHead !== head) i.status = 'stale'; });
-    this.event('canonical.advanced', 'relayboard', `Canonical main is now ${head.slice(0, 7)}. Older review tuples cannot be published.`);
+    this.event('canonical.advanced', this.state.project.id, `Canonical main is now ${head.slice(0, 7)}. Older review tuples cannot be published.`);
     return true;
   }
   async command(command: string, input: unknown, key: string, expectedVersion: number, actor = 'Local operator') {
@@ -125,7 +124,7 @@ export class MeshService {
         const candidates = parsed.candidateIds.map(cid => requireValue(available.find(c => c.id === cid)));
         if (new Set(candidates.map(c => c.contractRevision)).size !== 1) throw new DomainError('CONTRACT_INCOMPATIBILITY', 'A weave cannot silently combine different contract revisions.');
         const kinds = candidates.map(c => this.state.tasks.find(t => t.id === c.taskId)!.kind);
-        if (parsed.resolution === 'csv-fixture' && !(kinds.includes('csv-escaping') && kinds.includes('csv-header'))) throw new DomainError('INVALID_RESOLUTION', 'The CSV fixture resolver requires both CSV intentions.', 422);
+        if (parsed.resolution !== 'none' && (!this.profile.fixtureResolution || !this.profile.fixtureResolution.requires.every(k => kinds.includes(k)))) throw new DomainError('INVALID_RESOLUTION', 'The profile fixture resolver requires all of its contributing intentions.', 422);
         const recipe = { candidateIds: parsed.candidateIds, heads: Object.fromEntries(candidates.map(c => [c.id, c.headOid])), expectedHead: this.state.project.canonicalHead, contractRevision: candidates[0].contractRevision, policyRevision: this.state.policy.revision, profileDigest: await this.store.profileDigest(), resolution: parsed.resolution };
         const weave = { ...recipe, id: id('weave'), name: parsed.name, recipeDigest: digest(recipe), createdAt: now(), createdBy: actor, trialIds: [] };
         this.state.weaves!.push(weave);
@@ -139,7 +138,7 @@ export class MeshService {
         if (stale || weave.profileDigest !== await this.store.profileDigest()) throw new DomainError('WEAVE_STALE', `${stale || 'The validation profile changed'}. Save a new recipe before rehearsing.`);
         if (this.state.attempts.some(a => a.state === 'running')) throw new DomainError('EXECUTION_ACTIVE', 'Save the recipe now; rehearse after active attempts finish or are interrupted.');
         if (weave.trialIds.length >= 5) throw new DomainError('WEAVE_LIMIT', 'This recipe has reached its five-rehearsal limit.', 422);
-        const integrationId = await this.buildIntegration(weave.candidateIds, weave.resolution === 'csv-fixture');
+        const integrationId = await this.buildIntegration(weave.candidateIds, weave.resolution !== 'none');
         const integration = requireValue(this.state.integrations.find(i => i.id === integrationId));
         integration.weaveId = weave.id; integration.weaveDigest = weave.recipeDigest; weave.trialIds.push(integrationId);
         this.event('weave.rehearsed', weave.id, `“${weave.name}” produced a ${integration.status} trial. Rehearsal is not approval or publication.`);
@@ -150,7 +149,7 @@ export class MeshService {
         if (new Set(parsed.criteria.map(c => c.id)).size !== parsed.criteria.length) throw new DomainError('INVALID_CRITERIA', 'Criterion identifiers must be unique.', 422);
         parsed.allowedPaths.forEach(assertPath);
         if (parsed.allowedPaths.some(p => parsed.forbiddenPaths.some(f => p === f || (f.endsWith('/') && p.startsWith(f))))) throw new DomainError('SCOPE_VIOLATION', 'Allowed and forbidden scope contradict each other.', 422);
-        const contract = { ...parsed, id: 'contract_relayboard', revision: this.state.contracts.length + 1, digest: digest(parsed), createdAt: now() };
+        const contract = { ...parsed, id: this.state.contracts[0].id, revision: this.state.contracts.length + 1, digest: digest(parsed), createdAt: now() };
         this.state.contracts.push(contract);
         // Existing attempts and tasks retain their exact revision. New tasks use this revision.
         this.event('contract.revised', contract.id, `Contract revision ${contract.revision} saved for future tasks. Existing task instructions are unchanged.`);
@@ -158,11 +157,12 @@ export class MeshService {
       }
       case 'task.create': {
         const parsed = taskSchema.parse(input);
-        if (this.state.tasks.length >= 6) throw new DomainError('TASK_LIMIT', 'This prototype supports at most six tasks.', 422);
+        if (this.state.tasks.length >= limits.tasks) throw new DomainError('TASK_LIMIT', `This project supports at most ${limits.tasks} retained tasks.`, 422);
+        const definition = requireValue(this.profile.tasks.find(t => t.kind === parsed.kind), 'Task kind is not in the reviewed project profile.');
         const contract = requireValue(this.state.contracts.at(-1));
         if (parsed.criteria.some(c => !contract.criteria.some(r => r.id === c))) throw new DomainError('INVALID_CRITERIA', 'Select criteria from the current contract.', 422);
-        assertScope(pathsByKind[parsed.kind], contract);
-        const task = { ...parsed, id: id('task'), paths: pathsByKind[parsed.kind], state: 'queued' as const, attemptIds: [], contractRevision: contract.revision };
+        assertScope(definition.paths, contract);
+        const task = { ...parsed, id: id('task'), paths: [...definition.paths], state: 'queued' as const, attemptIds: [], contractRevision: contract.revision };
         assertGraph([...this.state.tasks, task]);
         this.state.tasks.push(task); this.event('task.created', task.id, `Task added: ${task.title}`); return task;
       }
@@ -182,7 +182,7 @@ export class MeshService {
         if (this.state.budget!.tokensSpent + this.state.budget!.reservedTokens + reserve * selected.length > this.state.budget!.tokenLimit) throw new DomainError('BUDGET_EXCEEDED', 'The project cannot fund the requested in-flight token reservations.');
         this.state.confirmedTasks = this.state.tasks.filter(t => t.state === 'queued').map(t => t.id);
         const attempts = selected.map(task => this.claim(task.id));
-        this.event('run.started', 'relayboard', `${attempts.length} ${this.options.provider ? 'live model' : 'deterministic'} attempts dispatched into separate Git repositories.`);
+        this.event('run.started', this.state.project.id, `${attempts.length} ${this.options.provider ? 'live model' : 'deterministic'} attempts dispatched into separate Git repositories.`);
         return attempts.map(a => a.id);
       }
       case 'attempt.cancel': {
@@ -203,7 +203,7 @@ export class MeshService {
         task.state = 'queued'; this.event('task.resumed', task.id, 'Task queued for a new generation. Its checkpoint will be handed off.'); return task.id;
       }
       case 'contract.supersede': {
-        const { revision, attemptIds, reason } = z.object({ revision: z.number().int().positive(), attemptIds: z.array(z.string()).min(1).max(6), reason: z.string().trim().min(3).max(1000) }).strict().parse(input);
+        const { revision, attemptIds, reason } = z.object({ revision: z.number().int().positive(), attemptIds: z.array(z.string()).min(1).max(limits.tasks), reason: z.string().trim().min(3).max(1000) }).strict().parse(input);
         const nextContract = requireValue(this.state.contracts.find(c => c.revision === revision));
         const attempts = attemptIds.map(aid => requireValue(this.state.attempts.find(a => a.id === aid)));
         if (attempts.some(a => this.state.tasks.find(t => t.id === a.taskId)?.state === 'integrated')) throw new DomainError('INVALID_STATE', 'Integrated work must be changed through a new contract or revert.');
@@ -217,7 +217,7 @@ export class MeshService {
         this.state.confirmedTasks = []; return attemptIds;
       }
       case 'task.dependencies': {
-        const { taskId, dependencies } = z.object({ taskId: z.string(), dependencies: z.array(z.string()).max(5) }).strict().parse(input);
+        const { taskId, dependencies } = z.object({ taskId: z.string(), dependencies: z.array(z.string()).max(limits.tasks - 1) }).strict().parse(input);
         const task = requireValue(this.state.tasks.find(t => t.id === taskId));
         if (task.state !== 'queued' || task.attemptIds.length) throw new DomainError('INVALID_STATE', 'Only undispatched tasks can change dependency edges.');
         assertGraph(this.state.tasks.map(t => t.id === taskId ? { ...t, dependencies } : t)); task.dependencies = dependencies; this.state.confirmedTasks = [];
@@ -230,7 +230,7 @@ export class MeshService {
         const integration: Integration = { id: id('int'), candidateIds: [], expectedHead: this.state.project.canonicalHead, contractRevision: receipt.contractRevision, policyRevision: this.state.policy.revision, kind: 'revert', revertsOid: receipt.publishedOid, reason, status: 'ready', diff: '', conflicts: [], createdAt: now() };
         const folder = await this.store.fork(integration.id, integration.expectedHead);
         // Revert the full published tree change, not only the last cherry-picked task commit.
-        await this.store.git(folder, 'restore', `--source=${receipt.expectedHead}`, '--', 'src/export.ts', 'src/empty-state.ts');
+        await this.store.git(folder, 'restore', `--source=${receipt.expectedHead}`, '--', ...Object.keys(this.profile.files));
         if (integration.expectedHead !== receipt.publishedOid) throw new DomainError('CANDIDATE_STALE', 'This bounded revert requires the selected receipt to be the current head; otherwise request a manual resolution.');
         integration.headOid = await this.store.commit(folder, `Revert integration ${receipt.publishedOid}: ${reason}`);
         await this.store.retain?.(folder, integration.headOid);
@@ -241,10 +241,20 @@ export class MeshService {
       }
       case 'project.cleanup': { await this.store.cleanup?.(); this.event('cleanup.complete', this.state.project.id, 'Idle execution stopped and unreferenced cloud resources cleaned. Provenance repositories retained.'); return true; }
       case 'publication.reconcile': { await this.reconcile(); return this.state.operations; }
+      case 'verification.arm': {
+        if (!this.options.verificationEnabled || !this.store.injectPublicationResponseLoss) throw new DomainError('VERIFICATION_DISABLED', 'Fault injection is disabled for this deployment.', 403);
+        const { integrationId } = z.object({ integrationId: z.string() }).strict().parse(input);
+        const integration = requireValue(this.state.integrations.find(i => i.id === integrationId));
+        assertReviewable(this.state, integration);
+        await this.store.injectPublicationResponseLoss(integrationId);
+        this.event('verification.armed', integrationId, 'Operator armed one lost-response fault after the real Git publication. This is a controlled recovery test.', 'warning');
+        return integrationId;
+      }
       case 'integration.build': {
         if (this.state.attempts.some(a => a.state === 'running')) throw new DomainError('EXECUTION_ACTIVE', 'Finish or interrupt active attempts before running the bounded integration builder.');
-        const { candidateIds, resolve } = z.object({ candidateIds: z.array(z.string()).min(1).max(6), resolve: z.boolean().default(false) }).strict().parse(input);
-        return this.buildIntegration(candidateIds, resolve);
+        const { candidateIds, resolve, resolutions } = z.object({ candidateIds: z.array(z.string()).min(1).max(limits.selectedCandidates), resolve: z.boolean().default(false), resolutions: z.record(z.string().max(100000)).default({}) }).strict().parse(input);
+        if (resolve && Object.keys(resolutions).length) throw new DomainError('INVALID_RESOLUTION', 'Choose a fixture resolver OR explicit replacement files, not both.', 422);
+        return this.buildIntegration(candidateIds, resolve, resolutions, actor);
       }
       case 'review.decide': {
         const data = z.object({ integrationId: z.string(), decision: z.enum(['approve', 'reject', 'request-changes']), tupleDigest: z.string(), reason: z.string().max(1500).default('') }).strict().parse(input);
@@ -267,11 +277,11 @@ export class MeshService {
         return this.publish(integrationId);
       }
       case 'policy.save': {
-        const parsed = z.object({ concurrency: z.number().int().min(1).max(4), paused: z.boolean(), publicationEnabled: z.boolean() }).strict().parse(input);
+        const parsed = z.object({ concurrency: z.number().int().min(1).max(limits.concurrency), paused: z.boolean(), publicationEnabled: z.boolean() }).strict().parse(input);
         this.state.policy = { ...this.state.policy, ...parsed, revision: this.state.policy.revision + 1 };
         this.state.policies!.push(structuredClone(this.state.policy)); this.state.confirmedTasks = [];
         this.state.integrations.forEach(i => { if (['ready', 'approved'].includes(i.status)) i.status = 'stale'; });
-        this.event('policy.updated', 'relayboard', `Policy revision ${this.state.policy.revision} saved. ${parsed.paused ? 'New dispatch is paused.' : 'Dispatch is enabled.'}`); return this.state.policy;
+        this.event('policy.updated', this.state.project.id, `Policy revision ${this.state.policy.revision} saved. ${parsed.paused ? 'New dispatch is paused.' : 'Dispatch is enabled.'}`); return this.state.policy;
       }
       default: throw new DomainError('NOT_FOUND', 'Unknown command.', 404);
     }
@@ -319,7 +329,7 @@ export class MeshService {
   private claim(taskId: string): Attempt {
     const task = requireValue(this.state.tasks.find(t => t.id === taskId));
     const previous = this.state.attempts.find(a => a.id === task.attemptIds.at(-1));
-    const contextBundle = structuredClone({ contract: requireValue(this.state.contracts.find(c => c.revision === task.contractRevision)), task, baseOid: this.state.project.canonicalHead, policy: this.state.policy, checkpoint: previous?.checkpoint || null });
+    const contextBundle = structuredClone({ contract: requireValue(this.state.contracts.find(c => c.revision === task.contractRevision)), task, baseOid: this.state.project.canonicalHead, policy: this.state.policy, checkpoint: previous?.checkpoint || null, files: Object.keys(this.profile.files), profileId: this.profile.id });
     const attempt: Attempt = { id: id('att'), taskId, generation: (previous?.generation || 0) + 1, state: 'running',
       baseOid: this.state.project.canonicalHead, forkId: '', contractRevision: task.contractRevision,
       contextDigest: digest(contextBundle), contextBundle,
@@ -363,8 +373,8 @@ export class MeshService {
       const folder = await this.store.fork(attempt.id, attempt.baseOid);
       await update('Reading pinned contract and source', () => {
         if (!this.options.provider && this.state.signals!.length < 200) {
-          const plans = { 'csv-escaping': 'Fixture plan: escape raw CSV cells exactly once. Header behavior is a separate intention.', 'csv-header': 'Fixture plan: add an opt-in header without changing column order. Escaping is a separate intention.', 'empty-state': 'Fixture plan: give an empty board a concrete next action. This does not touch CSV behavior.' };
-          this.postSignal({ path: task.paths[0], kind: 'intent', message: plans[task.kind] }, 'Deterministic worker', attempt);
+          const definition = requireValue(this.profile.tasks.find(t => t.kind === task.kind));
+          this.postSignal({ path: task.paths[0], kind: 'intent', message: definition.intent }, 'Deterministic worker', attempt);
         }
       }, !this.options.provider);
       if (!this.options.provider) await pause(this.options.delay ?? 2400);
@@ -377,6 +387,10 @@ export class MeshService {
       if (this.options.provider) {
         await runLive(this.options.provider, this.store, attempt, folder, {
           signal: controller.signal, progress: stage => update(stage, undefined, false),
+          recordCall: call => this.transition(() => {
+            const existing = this.state.providerCalls!.find(c => c.id === call.id);
+            if (existing) Object.assign(existing, call); else this.state.providerCalls!.push(call);
+          }),
           coordinate: input => this.signalAttempt(attemptId, attempt.generation, input),
           readSignals: after => this.readSignals(attemptId, attempt.generation, after),
           charge: (input, output, phase) => this.transition(() => {
@@ -392,7 +406,7 @@ export class MeshService {
             current.checkpoint = { id: id('cp'), currentOid: oid, actions, nextActions, unresolved: evidence?.exitCode === 0 ? ['Combined integration still requires independent checks.'] : ['Required behavior remains unverified.'], observedChecks: evidence ? [evidence.id] : [], createdAt: now() };
           }),
         });
-      } else { await update('Applying bounded fixture patch'); await this.store.write(folder, patches[task.kind]); }
+      } else { await update('Applying bounded fixture patch'); await this.store.write(folder, requireValue(this.profile.tasks.find(t => t.kind === task.kind)).patch); }
       const headOid = await this.store.commit(folder, `${task.title} [${this.options.provider ? 'live agent' : 'deterministic fixture'}]`);
       await this.store.retain?.(folder, headOid);
       await update('Checkpoint saved; inspecting observed changes', () => {
@@ -403,7 +417,7 @@ export class MeshService {
       }, !this.options.provider);
       if (!this.options.provider) await pause(this.options.delay ?? 2400);
       const observed = await this.store.inspect(folder, attempt.baseOid, headOid);
-      assertScope(observed.paths, requireValue(this.state.contracts.find(c => c.revision === attempt.contractRevision)));
+      assertScope(observed.paths, { allowedPaths: attempt.contextBundle!.task.paths, forbiddenPaths: attempt.contextBundle!.contract.forbiddenPaths });
       await this.transition(() => {
         const current = requireValue(this.state.attempts.find(a => a.id === attemptId));
         assertLease(this.state, current, attempt.generation);
@@ -437,7 +451,7 @@ export class MeshService {
       if (!this.options.deferExecution) this.drain();
     }
   }
-  private async buildIntegration(candidateIds: string[], resolve: boolean) {
+  private async buildIntegration(candidateIds: string[], resolve: boolean, resolutions: Record<string, string> = {}, actor = 'Fixture resolver') {
     if (new Set(candidateIds).size !== candidateIds.length) throw new DomainError('INVALID_SELECTION', 'Select each candidate only once.', 422);
     const candidates = candidateIds.map(cid => requireValue(this.state.candidates.find(c => c.id === cid)));
     if (candidates.some(c => this.state.attempts.find(a => a.id === c.attemptId)?.state === 'superseded')) throw new DomainError('CANDIDATE_STALE', 'A superseded candidate cannot inherit a newer contract.');
@@ -445,10 +459,13 @@ export class MeshService {
     if (new Set(candidates.map(c => c.contractRevision)).size !== 1) throw new DomainError('CONTRACT_INCOMPATIBILITY', 'Candidates have different contract revisions. Do not silently combine their intentions.');
     const integration: Integration = { id: id('int'), candidateIds, expectedHead: this.state.project.canonicalHead,
       contractRevision: candidates[0].contractRevision, policyRevision: this.state.policy.revision,
-      status: 'ready', diff: '', conflicts: [], createdAt: now(), resolution: resolve ? 'Explicit fixture resolution: preserve escaping and opt-in headers.' : undefined };
+      status: 'ready', diff: '', conflicts: [], createdAt: now(), resolution: resolve ? `Explicit versioned fixture: ${this.profile.fixtureResolution?.label}` : Object.keys(resolutions).length ? `Explicit replacement files supplied by ${actor}.` : undefined };
     const folder = await this.store.fork(integration.id, integration.expectedHead);
     const kinds = candidates.map(c => requireValue(this.state.tasks.find(t => t.id === c.taskId)).kind);
-    if (resolve && !(kinds.includes('csv-escaping') && kinds.includes('csv-header'))) throw new DomainError('INVALID_RESOLUTION', 'The fixture resolver requires both CSV intentions.', 422);
+    if (resolve && (!this.profile.fixtureResolution || !this.profile.fixtureResolution.requires.every(k => kinds.includes(k)))) throw new DomainError('INVALID_RESOLUTION', 'The fixture resolver requires all of its contributing intentions.', 422);
+    const replacements = resolve ? this.profile.fixtureResolution!.files : resolutions;
+    assertScope(Object.keys(replacements), requireValue(this.state.contracts.find(c => c.revision === integration.contractRevision)));
+    const used = new Set<string>();
     for (const candidate of candidates) {
       await this.store.fetchCandidate(folder, candidate.attemptId, candidate.headOid);
       // An attempt may contain several edits/checkpoints. Integrate its complete tree delta,
@@ -459,12 +476,14 @@ export class MeshService {
       catch {
         const conflicts = (await this.store.git(folder, 'diff', '--name-only', '--diff-filter=U')).split('\n').filter(Boolean);
         if (!conflicts.length) throw new DomainError('INTEGRATION_FAILED', 'This candidate cannot be applied to the selected base. It may already be integrated.');
-        if (resolve && conflicts.every(p => p === 'src/export.ts')) {
-          integration.resolutionAttempt = { id: id('resolution'), adapter: 'fixture-resolver-v1', contextDigest: digest({ candidateIds, contractRevision: integration.contractRevision, policyRevision: integration.policyRevision, baseOid: integration.expectedHead }), candidateIds: [...candidateIds], allowedPaths: ['src/export.ts'], startedAt: now() };
-          await this.store.write(folder, { 'src/export.ts': resolvedCSV });
-          await this.store.git(folder, 'add', 'src/export.ts'); await this.store.git(folder, 'cherry-pick', '--continue');
+        if (conflicts.every(p => Object.hasOwn(replacements, p))) {
+          integration.resolutionAttempt ||= { id: id('resolution'), adapter: resolve ? 'fixture-resolver-v1' : 'owner-resolution-v1', actor, filesDigest: digest(replacements), contextDigest: digest({ candidateIds, contractRevision: integration.contractRevision, policyRevision: integration.policyRevision, baseOid: integration.expectedHead, replacements }), candidateIds: [...candidateIds], allowedPaths: Object.keys(replacements), startedAt: now() };
+          conflicts.forEach(p => used.add(p));
+          await this.store.write(folder, Object.fromEntries(conflicts.map(p => [p, replacements[p]])));
+          await this.store.git(folder, 'add', '--', ...conflicts); await this.store.git(folder, 'cherry-pick', '--continue');
         } else {
           integration.status = 'conflict'; integration.conflicts = conflicts;
+          integration.conflictFiles = Object.fromEntries(await Promise.all(conflicts.map(async p => [p, await this.store.read(folder, p)])));
           integration.diff = await this.store.git(folder, 'diff', '--no-ext-diff', '--no-color');
           this.state.integrations.push(integration);
           this.event('integration.conflict', integration.id, `Textual conflict in ${conflicts.join(', ')}. Original candidates are preserved.`, 'warning');
@@ -472,6 +491,7 @@ export class MeshService {
         }
       }
     }
+    if (!resolve && Object.keys(resolutions).some(p => !used.has(p))) throw new DomainError('INVALID_RESOLUTION', 'Explicit replacement files must correspond to observed textual conflicts.', 422);
     integration.headOid = await this.store.git(folder, 'rev-parse', 'HEAD');
     if (integration.resolutionAttempt) { integration.resolutionAttempt.headOid = integration.headOid; integration.resolutionAttempt.completedAt = now(); }
     await this.store.retain?.(folder, integration.headOid);
@@ -504,6 +524,7 @@ export class MeshService {
     await this.save(); // Durable reservation precedes the external effect.
     try { await this.store.publish(this.store.location(integration.id), operation.expectedHead, operation.newOid); }
     catch (error) {
+      if (error instanceof DomainError && error.code === 'INJECTED_PUBLICATION_LOSS') this.event('verification.response-lost', integration.id, 'Real Git advancement completed; a deliberately withheld publisher response is being reconciled.', 'warning');
       await this.reconcile();
       if (this.state.receipts.some(r => r.operationId === operation.id)) return this.state.receipts.find(r => r.operationId === operation.id)!.id;
       throw error;
@@ -570,7 +591,7 @@ export class MeshService {
         const data = z.object({ headOid: z.string().regex(/^[a-f0-9]{40}$/), baseOid: z.string(), contextDigest: z.string() }).strict().parse(input);
         if (data.baseOid !== a.baseOid || data.contextDigest !== a.contextDigest) throw new DomainError('CANDIDATE_STALE', 'Submitted context or base does not match the attempt.');
         const observed = await this.store.inspect(this.store.location(a.id), a.baseOid, data.headOid);
-        assertScope(observed.paths, requireValue(this.state.contracts.find(c => c.revision === a.contractRevision))); assertLease(this.state, a, generation);
+        assertScope(observed.paths, { allowedPaths: a.contextBundle!.task.paths, forbiddenPaths: a.contextBundle!.contract.forbiddenPaths }); assertLease(this.state, a, generation);
         this.state.candidates.push({ id: id('cand'), attemptId, taskId: a.taskId, baseOid: a.baseOid, headOid: data.headOid, contractRevision: a.contractRevision, ...observed, createdAt: now() });
         a.state = 'submitted'; a.leaseExpiresAt = 0; a.completedAt = now(); requireValue(this.state.tasks.find(t => t.id === a.taskId)).state = 'review';
         this.aborts.get(a.id)?.abort();

@@ -12,4 +12,7 @@ export interface P0Bindings {
   CAPABILITY_SECRET: string;
   LIVE_TOKEN_LIMIT?: string;
   EXECUTION_ENABLED?: string;
+  VERIFICATION_ENABLED?: string;
+  SOURCE_COMMIT?: string;
+  SOURCE_DIGEST?: string;
 }

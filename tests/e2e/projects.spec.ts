@@ -1,0 +1,75 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { routekit } from '../../packages/projects/catalog';
+
+test('second profile: named project, explicit conflict edit, exact review and independent history', async ({ page }) => {
+  const errors: string[] = [], external: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('request', r => { if (!new URL(r.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) external.push(r.url()); });
+  await page.goto('/');
+  const original = await page.evaluate(async () => (await (await fetch('/api/v1/projects/relayboard')).json()).project.canonicalHead);
+  await page.getByRole('button', { name: 'Switch project' }).click();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByLabel('Reviewed profile').selectOption('routekit');
+  await page.getByLabel('Project ID', { exact: true }).fill('routekit-browser');
+  await page.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(page).toHaveURL(/project=routekit-browser/);
+  await expect(page.locator('.project-picker')).toContainText('RouteKit');
+  await page.getByRole('link', { name: 'Work', exact: true }).click();
+  await expect(page.locator('.task-card')).toHaveCount(3);
+  await page.getByRole('button', { name: 'New task', exact: true }).click();
+  await expect(page.getByLabel('Reviewed task scope')).toContainText('Keep each path segment intact');
+  await expect(page.getByRole('dialog')).toContainText('of 128 task slots');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Start a run' }).click();
+  await page.getByRole('button', { name: 'Confirm & run' }).click();
+  await expect(page.locator('.task-card.review')).toHaveCount(3);
+  await page.getByRole('link', { name: /^Review/ }).click();
+  await page.getByRole('button', { name: 'Build integration', exact: true }).click();
+  await page.getByRole('button', { name: 'Resolve explicitly' }).click();
+  const field = page.getByLabel('Replacement for src/url.ts');
+  await expect(field).toHaveValue(/<<<<<<</);
+  await expect(page.getByRole('button', { name: 'Build and validate' })).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await field.fill(routekit.fixtureResolution!.files['src/url.ts']);
+  await page.getByRole('button', { name: 'Build and validate' }).click();
+  await expect(page.getByText('Ready for review', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('tab', { name: 'Provenance', exact: true }).click();
+  await expect(page.getByText('Resolution provenance: explicit replacement files')).toBeVisible();
+  await page.getByRole('tab', { name: /Evidence/ }).click();
+  await expect(page.getByText('Encoded segments and stable query compose')).toBeVisible();
+  await page.getByRole('button', { name: /^Approve [a-f0-9]{7}$/ }).click();
+  await page.getByRole('button', { name: /^Publish [a-f0-9]{7} to main$/ }).click();
+  await expect(page.getByText('Verified on main. Explained by a receipt.')).toBeVisible();
+  expect(await page.evaluate(async () => (await (await fetch('/api/v1/projects/relayboard')).json()).project.canonicalHead)).toBe(original);
+  await page.getByRole('button', { name: 'Repository', exact: true }).click();
+  await page.getByRole('button', { name: 'src/url.ts', exact: true }).click();
+  await expect(page.locator('.source-code')).toContainText('encodeURIComponent');
+  await page.keyboard.press('Escape');
+  await page.goto('/demo?project=routekit-browser#work');
+  await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeDisabled();
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('keyboard entry, focus restoration and responsive project navigation', async ({ page }) => {
+  await page.goto('/#work');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter'); await expect(page.locator('#main-content')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Independent work. Shared intent.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Switch project' }).click(); await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Switch project' })).toBeFocused();
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width < 760) await page.getByRole('button', { name: 'Open navigation' }).click();
+    await page.getByRole('button', { name: 'Switch project' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const overflow = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed').map(el => ({ tag: el.tagName, class: el.className, right: el.getBoundingClientRect().right })).slice(0, 12) }));
+    expect(overflow.width <= width, `width ${width}: ${JSON.stringify(overflow)}`).toBe(true);
+    await page.keyboard.press('Escape');
+    if (width < 760) await page.keyboard.press('Escape');
+  }
+});

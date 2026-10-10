@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPath, DomainError, oidSchema } from '../domain/guards';
+import { relayboard } from '../projects/catalog';
+import type { ProjectProfile } from '../projects/profile';
 
 const exec = promisify(execFile);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -17,7 +19,7 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
 }
 export class GitStore {
   canonical: string;
-  constructor(public root: string) { this.canonical = path.join(root, 'repositories', 'canonical.git'); }
+  constructor(public root: string, public profile: ProjectProfile = relayboard) { this.canonical = path.join(root, 'repositories', 'canonical.git'); }
   location(id: string) {
     if (!/^(att|int|val)_[a-f0-9]{16}$/.test(id)) throw new DomainError('INVALID_ID', 'Invalid internal repository identifier.', 422);
     return path.join(this.root, 'repositories', id);
@@ -27,10 +29,10 @@ export class GitStore {
     try { return await this.head(); } catch { /* provision only our known fixture */ }
     const seed = path.join(this.root, 'repositories', 'seed');
     await mkdir(seed, { recursive: true });
-    await cp(path.join(ROOT, 'fixtures', 'relayboard'), seed, { recursive: true });
+    await this.write(seed, this.profile.files);
     await git(seed, 'init', '-b', 'main');
     await git(seed, 'add', '.');
-    await git(seed, 'commit', '-m', 'Seed RelayBoard synthetic fixture');
+    await git(seed, 'commit', '-m', `Seed ${this.profile.name} synthetic fixture`);
     await git(path.dirname(this.canonical), 'clone', '--bare', '--no-hardlinks', seed, this.canonical);
     await rm(seed, { recursive: true, force: true, maxRetries: 5 });
     return this.head();

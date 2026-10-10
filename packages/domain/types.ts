@@ -1,4 +1,5 @@
-export type TaskKind = 'csv-escaping' | 'csv-header' | 'empty-state';
+import type { ProjectProfileView } from '../projects/profile';
+export type TaskKind = string;
 export type TaskState = 'queued' | 'running' | 'review' | 'integrated' | 'canceled' | 'failed';
 export type AttemptState = 'running' | 'submitted' | 'canceled' | 'expired' | 'failed' | 'superseded';
 export type ExecutionMode = 'deterministic' | 'live';
@@ -25,7 +26,7 @@ export interface Attempt {
   inputTokens?: number; outputTokens?: number; estimatedRequests?: number; reservedTokens?: number; terminationConfirmed?: boolean;
   completedAt?: string; leaseExpiresAt: number; checkpoint?: Checkpoint;
   resumedFrom?: string; error?: string; errorCode?: string; seenSignalIds?: string[];
-  contextBundle?: { contract: Contract; task: Task; baseOid: string; policy: Policy; checkpoint: Checkpoint | null };
+  contextBundle?: { contract: Contract; task: Task; baseOid: string; policy: Policy; checkpoint: Checkpoint | null; files?: string[]; profileId?: string };
 }
 export interface Candidate {
   id: string; attemptId: string; taskId: string; baseOid: string; headOid: string;
@@ -43,8 +44,8 @@ export interface Approval {
 export interface Integration {
   id: string; candidateIds: string[]; expectedHead: string; headOid?: string;
   contractRevision: number; policyRevision: number; status: IntegrationState;
-  diff: string; conflicts: string[]; resolution?: string; evidence?: Evidence;
-  resolutionAttempt?: { id: string; adapter: 'fixture-resolver-v1'; contextDigest: string; candidateIds: string[]; allowedPaths: string[]; startedAt: string; completedAt?: string; headOid?: string };
+  diff: string; conflicts: string[]; conflictFiles?: Record<string, string>; resolution?: string; evidence?: Evidence;
+  resolutionAttempt?: { id: string; adapter: 'fixture-resolver-v1' | 'owner-resolution-v1'; contextDigest: string; candidateIds: string[]; allowedPaths: string[]; startedAt: string; completedAt?: string; headOid?: string; actor?: string; filesDigest?: string };
   approval?: Approval; reason?: string; createdAt: string;
   kind?: 'change' | 'revert'; revertsOid?: string; superseded?: boolean; weaveId?: string; weaveDigest?: string;
 }
@@ -70,15 +71,19 @@ export interface CoordinationSignal {
 }
 export interface Weave {
   id: string; name: string; candidateIds: string[]; heads: Record<string, string>; expectedHead: string;
-  contractRevision: number; policyRevision: number; profileDigest: string; resolution: 'none' | 'csv-fixture';
+  contractRevision: number; policyRevision: number; profileDigest: string; resolution: 'none' | 'csv-fixture' | 'profile-fixture';
   recipeDigest: string; createdAt: string; createdBy: string; trialIds: string[];
+}
+export interface ProviderCall {
+  id: string; attemptId: string; provider: string; model: string; startedAt: string;
+  finishedAt?: string; outcome: 'pending' | 'succeeded' | 'failed'; inputTokens?: number; outputTokens?: number;
 }
 export interface MeshState {
   schemaVersion: 1; version: number; workspaceId: string;
-  project: { id: string; name: string; description: string; canonicalHead: string; targetRef: string };
+  project: { id: string; name: string; description: string; canonicalHead: string; targetRef: string; profile?: ProjectProfileView };
   contracts: Contract[]; tasks: Task[]; attempts: Attempt[]; candidates: Candidate[];
   integrations: Integration[]; operations: PublishOperation[]; receipts: Receipt[];
-  events: MeshEvent[]; policy: Policy;
+  events: MeshEvent[]; policy: Policy; providerCalls?: ProviderCall[];
   policies?: Policy[]; confirmedTasks?: string[]; signals?: CoordinationSignal[]; weaves?: Weave[];
   budget?: { tokenLimit: number; tokensSpent: number; reservedTokens: number }; 
   idempotency: Record<string, { digest: string; result: unknown }>;
